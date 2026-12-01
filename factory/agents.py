@@ -12,7 +12,7 @@ from factory import specs
 from factory.config import REPO_ROOT, Config
 from factory.llm import LLM
 
-FILE_BLOCK_RE = re.compile(r"^=== FILE: (\S+)\s*\n(.*?)^=== END FILE\s*$", re.M | re.S)
+FILE_BLOCK_RE = re.compile(r"^=== FILE: (\S+)\s*\n(.*?)^=== END FILE\s*$", re.MULTILINE | re.DOTALL)
 
 
 def repo_snapshot(paths=("todo", "tests")) -> str:
@@ -54,7 +54,7 @@ def spec_agent(llm: LLM) -> specs.Spec:
         "Write the next spec.",
         label="spec agent",
     )
-    text = re.sub(r"^```\w*\n|```\s*$", "", text.strip(), flags=re.M).strip() + "\n"
+    text = re.sub(r"^```\w*\n|```\s*$", "", text.strip(), flags=re.MULTILINE).strip() + "\n"
     if not specs.STATUS_RE.search(text):
         raise RuntimeError(f"drafted spec has no Status line:\n{text}")
     title = text.splitlines()[0].lstrip("# ").strip()
@@ -92,7 +92,7 @@ def run_tests(cfg: Config) -> tuple[bool, str]:
     cmd = shlex.split(cfg.test_command)
     if cmd and cmd[0] in ("python", "python3"):
         cmd[0] = sys.executable
-    proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True, timeout=300)
+    proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True, timeout=300, check=False)
     return proc.returncode == 0, (proc.stdout + proc.stderr)[-6000:]
 
 
@@ -162,7 +162,7 @@ def reviewer(llm: LLM, spec: specs.Spec, diff: str) -> Review:
         REVIEW_SYSTEM, f"Spec:\n\n{spec.text}\n\nDiff:\n\n{diff[:60000]}",
         label="reviewer",
     )
-    m = re.search(r"\{.*\}", reply, re.S)
+    m = re.search(r"\{.*\}", reply, re.DOTALL)
     try:
         data = json.loads(m.group(0)) if m else {}
     except json.JSONDecodeError:
