@@ -1,5 +1,5 @@
 # Delete command
-Status: todo
+Status: done
 
 ## Goal
 Let users remove a todo item from the list.
