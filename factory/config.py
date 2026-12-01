@@ -19,7 +19,6 @@ ENV_MAP = {
     "FACTORY_MAX_ATTEMPTS": "max_attempts",
     "FACTORY_REVIEW_ROUNDS": "review_rounds",
     "FACTORY_BASE_BRANCH": "base_branch",
-    "FACTORY_TEST_COMMAND": "test_command",
     "FACTORY_STREAM": "stream",
     "FACTORY_THINKING": "thinking",
 }
@@ -49,7 +48,9 @@ class Config:
     # Times the implementer may revise after the reviewer requests changes.
     review_rounds: int = 1
     base_branch: str = "main"
-    test_command: str = "python -m pytest -q"
+    # Quality gate, run in order; mirrors CI (.github/workflows/ci.yml).
+    # `ruff check --fix` auto-fixes what it can and fails only on what remains.
+    checks: tuple = ("python -m ruff check --fix todo tests", "python -m pytest -q")
     # Files the implementer may write (path prefixes).
     writable_paths: tuple = ("todo/", "tests/")
     kill_file: str = ".factory-paused"

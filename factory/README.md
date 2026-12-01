@@ -15,7 +15,8 @@ python -m factory.run --once --no-push   # same, but keep the branch local
    is left, it asks the model to draft a small new spec.
 2. **Implementer**: on branch `factory/NNNN-slug`, the model returns whole files
    (`=== FILE: path` ... `=== END FILE`). Only `.py` files under `todo/` and `tests/` are
-   written. Then pytest runs. On failure the pytest output goes back to the model, up to
+   written. Then the quality gate runs (`checks` in config.toml: `ruff check --fix`, then
+   pytest, the same as CI). On failure the output goes back to the model, up to
    `max_attempts` times. If every attempt fails, the branch is discarded.
 3. On green tests the spec is set to `Status: done` and the change is committed and pushed.
    A PR is opened with `gh` when gh is installed and authenticated. Otherwise the compare
@@ -37,7 +38,7 @@ Settings come from the defaults in `config.py`, then `factory/config.toml`, then
 | `FACTORY_API_KEY_ENV` | name of the env var holding the key (default `OMLX_API_KEY`) |
 | `FACTORY_MAX_CALLS`, `FACTORY_MAX_TOKENS` | per-run budget cap |
 | `FACTORY_MAX_ATTEMPTS` | implementer retries |
-| `FACTORY_BASE_BRANCH`, `FACTORY_TEST_COMMAND` | git base branch, test command |
+| `FACTORY_BASE_BRANCH` | git base branch |
 | `FACTORY_STREAM` | stream replies with a live token counter (default on) |
 | `FACTORY_THINKING` | allow Qwen-style hidden reasoning (default off, which is faster) |
 
