@@ -47,6 +47,8 @@ class TodoList:
         for i, item in enumerate(self.items):
             if item["id"] == item_id:
                 self.items.pop(i)
+                # Persist the (unchanged) next-id counter so a reload does not
+                # recompute it from the remaining items and reuse a deleted id.
                 self._save()
                 return item
         raise KeyError(item_id)
