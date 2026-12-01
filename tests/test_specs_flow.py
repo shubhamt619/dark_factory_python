@@ -101,7 +101,6 @@ def test_failed_run_keeps_the_users_spec(tmp_path, monkeypatch):
     sh("git", "add", "-A")
     sh("git", "commit", "-qm", "init")
     monkeypatch.setattr(git_ops, "REPO_ROOT", tmp_path)
-    monkeypatch.setattr(factory_run, "REPO_ROOT", tmp_path)
 
     # The dashboard saved one new spec and edited an existing one; neither is committed.
     (tmp_path / "specs" / "0002-b.md").write_text("# B\nStatus: todo\n")

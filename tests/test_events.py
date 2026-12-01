@@ -105,7 +105,7 @@ def test_run_lock(state_dir):
 
 
 def test_run_once_records_a_merged_run(state_dir, monkeypatch):
-    spec = SimpleNamespace(path=SimpleNamespace(name="0001-x.md"), number=1, title="X",
+    spec = SimpleNamespace(path=SimpleNamespace(name="0001-x.md"), number=1, title="X", text="# X",
                            branch="factory/0001-x", mark_done=lambda: None)
     review = SimpleNamespace(verdict="approve", summary="ok", comments=[],
                              markdown=lambda model: "md", feedback=lambda: "")
@@ -130,6 +130,11 @@ def test_run_once_records_a_merged_run(state_dir, monkeypatch):
         ok=True, attempts=1, files=["todo/core.py"], test_output=""))
     monkeypatch.setattr(factory_run.agents, "reviewer", lambda *a, **k: review)
     monkeypatch.setattr(factory_run, "paused", lambda cfg: False)
+    monkeypatch.setattr(factory_run.sync, "sync_base", lambda base: "current")
+    monkeypatch.setattr(factory_run.sync, "sync_open_prs", lambda llm, cfg: [])
+    monkeypatch.setattr(factory_run.sync, "merge_base",
+                        lambda llm, cfg, context="": factory_run.sync.SyncResult("current"))
+    monkeypatch.setattr(factory_run.git_ops, "fetch", lambda *refs: False)
 
     assert factory_run.main(["--once"]) == 0
 

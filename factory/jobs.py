@@ -15,7 +15,7 @@ import threading
 import time
 import uuid
 
-from factory import events, specs, specwriter
+from factory import events, git_ops, specs, specwriter
 from factory.config import REPO_ROOT, load_config, paused
 from factory.llm import LLM, Budget
 
@@ -110,7 +110,7 @@ class Jobs:
         return {k: v for k, v in item.items() if k != "text"}
 
     def _next_number(self) -> int:
-        taken = [s.number for s in specs.all_specs()]
+        taken = [s.number for s in specs.all_specs()] + git_ops.claimed_spec_numbers()
         for item in self._items:
             m = FILE_RE.match(item["file"])
             if m and item["state"] in ("queued", "running"):

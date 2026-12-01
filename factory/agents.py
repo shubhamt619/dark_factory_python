@@ -8,7 +8,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 
-from factory import events, specs
+from factory import events, git_ops, specs
 from factory.config import REPO_ROOT, Config
 from factory.llm import LLM
 
@@ -42,6 +42,15 @@ One or two sentences.
 The change must be small (one feature, a few dozen lines) and must not duplicate an existing spec."""
 
 
+def in_flight_note() -> str:
+    """Tell the spec writers about open PRs: that work is not merged yet but must not be repeated."""
+    prs = git_ops.in_flight()
+    if not prs:
+        return ""
+    return ("\n\nOpen pull requests (not merged yet; do NOT write a spec that repeats this work):\n"
+            + "\n".join(f"- #{p['number']} {p['title']} ({p['branch']})" for p in prs))
+
+
 def spec_agent(llm: LLM, name: str | None = None) -> specs.Spec:
     """Return the spec named `name`, else the lowest-numbered todo spec, drafting a new one
     if none is left."""
@@ -56,7 +65,7 @@ def spec_agent(llm: LLM, name: str | None = None) -> specs.Spec:
     if spec:
         _spec_event(spec, drafted=False)
         return spec
-    existing = "\n\n".join(s.text for s in specs.all_specs())
+    existing = "\n\n".join(s.text for s in specs.all_specs()) + in_flight_note()
     text = llm.chat(
         SPEC_SYSTEM,
         f"Current code:\n\n{repo_snapshot()}\n\nExisting specs:\n\n{existing}\n\n"
@@ -67,7 +76,7 @@ def spec_agent(llm: LLM, name: str | None = None) -> specs.Spec:
     if not specs.STATUS_RE.search(text):
         raise RuntimeError(f"drafted spec has no Status line:\n{text}")
     title = text.splitlines()[0].lstrip("# ").strip()
-    number = specs.next_number()
+    number = specs.next_number(git_ops.claimed_spec_numbers())
     path = specs.SPECS_DIR / f"{number:04d}-{specs.slugify(title)}.md"
     path.write_text(text)
     spec = specs.Spec(path, number, specs.slugify(title), text)
@@ -282,3 +291,48 @@ def reviewer(llm: LLM, spec: specs.Spec, diff: str, previous: Review | None = No
     if review is None:
         return Review("request_changes", "Reviewer reply was not valid JSON.", [reply[:500]])
     return review
+
+
+# --------------------------------------------------------------------------- conflict resolver
+
+RESOLVE_SYSTEM = """You resolve git merge conflicts in a small Python project.
+Main moved on while a feature branch was being built, and the two now conflict. Each conflicted
+file below contains conflict markers: the part between <<<<<<< and ======= is the branch's
+version, the part between ======= and >>>>>>> is main's.
+
+Merge both sides so that BOTH keep working: everything main added must stay, and so must the
+branch's feature. Do not drop either side's code or tests, and do not duplicate functions.
+Output every conflicted file in FULL, with no conflict markers left, using exactly this format:
+
+=== FILE: path/relative/to/repo.py
+<entire file content>
+=== END FILE
+
+Write nothing else. Do not wrap the blocks in markdown fences."""
+
+MARKER_RE = re.compile(r"^(<{7}|={7}|>{7})( |$)", re.MULTILINE)
+
+
+def has_conflict_markers(text: str) -> bool:
+    return bool(MARKER_RE.search(text))
+
+
+def resolve_conflicts(llm: LLM, cfg: Config, files: list[str], context: str = "") -> bool:
+    """Ask the model to merge the conflicted files. Writes them to disk; True when every file
+    came back without conflict markers. The caller still runs the quality gate."""
+    problem = ""
+    for attempt in (1, 2):
+        parts = [f"=== FILE: {rel}\n{(REPO_ROOT / rel).read_text()}=== END FILE" for rel in files]
+        prompt = (context + "\n\n" if context else "") + "Conflicted files:\n\n" + "\n\n".join(parts)
+        if problem:
+            prompt += f"\n\nYour previous reply was rejected: {problem}"
+        reply = llm.chat(RESOLVE_SYSTEM, prompt, label="conflict resolver", role="implementer")
+        written = apply_files(reply, cfg)
+        missing = [f for f in files if f not in written]
+        marked = [f for f in written if has_conflict_markers((REPO_ROOT / f).read_text())]
+        if not missing and not marked:
+            return True
+        problem = (f"missing files: {missing}. " if missing else "") + (
+            f"conflict markers left in: {marked}." if marked else "")
+        events.log(f"conflict resolver attempt {attempt} rejected: {problem}")
+    return False

@@ -27,6 +27,25 @@ python -m factory.run --once --no-push   # same, but keep the branch local
 The loop refuses to run on a dirty working tree. It starts from `base_branch` and returns
 there when it finishes.
 
+## Staying mergeable
+
+The factory keeps its pull requests from conflicting with each other:
+
+- Every run starts from the latest `origin/main`. If your local `main` has drifted (it has
+  commits GitHub doesn't), those commits are saved on a `factory-backup/main-<time>` branch
+  and `main` is reset to match GitHub.
+- At the start of every run, any open `factory/*` PR that has fallen behind `main` (for example
+  because you merged another PR) is brought up to date: `main` is merged into its branch, and
+  if that conflicts, the model resolves the conflicts. The quality gate then has the last word:
+  the branch is pushed only if the checks pass. The PR gets a comment either way.
+- Before opening its own PR, a run merges the latest `main` into its branch the same way. If
+  `main` moves while CI runs, it merges again before merging the PR.
+- If it cannot be done safely (conflicts in files the factory does not edit, the model cannot
+  resolve them, or the checks still fail), nothing is half-merged: the branch stays as it was,
+  the PR is left open with a comment, and it is not auto-merged.
+
+`python -m factory.run --sync` does only the second step, without starting a new spec.
+
 ## Configuration
 
 Settings come from the defaults in `config.py`, then `factory/config.toml`, then env vars:
