@@ -22,6 +22,7 @@ from pathlib import Path
 
 from factory import events, git_ops, jobs, specs
 from factory.config import REPO_ROOT, load_config, paused
+from factory.ui import settings as ui_settings
 
 STATIC = Path(__file__).resolve().parent / "static"
 LAUNCH_LOG = events.STATE_DIR / "launcher.log"
@@ -126,6 +127,10 @@ def probe_model_server(cfg) -> dict:
         value = {**previous, "busy": True}
     _server_probe.update(at=time.time(), value=value)
     return value
+
+
+def served_models() -> list[str]:
+    return probe_model_server(load_config()).get("models") or []
 
 
 def repo_name() -> str:
@@ -243,6 +248,19 @@ class Handler(BaseHTTPRequestHandler):
             if not run_id.replace("-", "").isdigit() or not file.exists():
                 return self._json(404, {"error": "no such run"})
             return self._json(200, {"id": run_id, "events": read_events(file)})
+        if path == "/api/insights":
+            from factory import report  # report imports this module
+
+            query = dict(p.split("=", 1) for p in self.path.partition("?")[2].split("&") if "=" in p)
+            last = int(query["last"]) if query.get("last", "").isdigit() else None
+            runs = report.collect(last)
+            data = report.insights(runs)
+            data["series"] = [{k: r[k] for k in ("id", "spec", "outcome", "secs", "tokens",
+                                                 "calls", "attempts", "verdicts", "pr", "model",
+                                                 "started")} for r in runs]
+            return self._json(200, data)
+        if path == "/api/settings":
+            return self._json(200, ui_settings.get_settings(served_models()))
         if path.startswith("/api/specs/draft/"):
             status = get_jobs().draft_status(path.rsplit("/", 1)[-1])
             return self._json(200, status) if status else self._json(404, {"error": "no such draft"})
@@ -277,6 +295,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200 if ok else 409, {"canceled": ok})
         except ValueError as e:
             return self._json(400, {"error": str(e)})
+        if self.path == "/api/settings":
+            try:
+                return self._json(200, ui_settings.save(dict(body.get("changes") or {}),
+                                                        served_models()))
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
         if self.path == "/api/run":
             return self._json(*start_run())
         if self.path == "/api/pause":
