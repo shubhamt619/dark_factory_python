@@ -398,3 +398,4 @@ details[open] summary { margin-bottom: 8px; }
   .layout { grid-template-columns: 230px minmax(0, 1fr) 330px; }
   .meters { display: none; }
 }
+.shot { display: block; width: 100%; border-radius: 6px; border: 1px solid var(--border); }

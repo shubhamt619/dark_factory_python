@@ -97,6 +97,14 @@ def diff(base: str) -> str:
     return git("diff", f"{base}...HEAD")
 
 
+def repo_slug() -> str | None:
+    """owner/name of a GitHub origin, else None."""
+    url = git("remote", "get-url", "origin", check=False).removesuffix(".git")
+    if "github.com" not in url:
+        return None
+    return url.split("github.com", 1)[1].lstrip(":/") or None
+
+
 def remote_compare_url(branch: str, base: str) -> str:
     url = git("remote", "get-url", "origin", check=False)
     url = url.removesuffix(".git")

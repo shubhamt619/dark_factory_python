@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import time
 
-from factory import agents, events, git_ops, sync
-from factory.config import load_config, paused
+from factory import agents, events, git_ops, sync, verify
+from factory.config import REPO_ROOT, load_config, paused
 from factory.git_ops import git
 from factory.llm import LLM, Budget, FactoryStop
 
@@ -116,6 +117,49 @@ def maybe_merge(cfg, pr: str, verdict: str, hold: str | None = None, branch: str
         err = (merged.stderr or merged.stdout).strip()[-300:]
         log(f"merge failed: {err}")
         events.stage("merge", "fail", error=err)
+
+
+def capture_evidence(spec, push: bool) -> dict | None:
+    """Run the scenarios on the final code, screenshot each one and commit the screenshots to
+    evidence/<spec>/ on the branch (only when pushing). Returns a summary for the PR body."""
+    results = verify.run_all(spec.text)
+    if not results:
+        return None
+    events.stage("verify", "running", final=True, count=len(results))
+    folder = REPO_ROOT / "evidence" / f"{spec.number:04d}-{spec.slug}"
+    files = verify.capture_evidence(f"{spec.number:04d} {spec.title}", results, folder)
+    run_folder = events.run_dir()
+    if run_folder:
+        for f in files:
+            shutil.copy2(f, run_folder / f.name)
+    ok = all(r.ok for r in results)
+    events.stage("verify", "ok" if ok else "fail", final=True, scenarios=verify.as_dicts(results),
+                 screenshots=[f.name for f in files])
+    log(f"scenarios on the final code: {sum(r.ok for r in results)}/{len(results)} passed; "
+        f"{len(files)} screenshot(s)")
+    sha = None
+    if files and push:
+        git("add", "--", "evidence")
+        git("commit", "-q", "-m", f"Evidence: end-to-end scenarios for spec {spec.number:04d}")
+        sha = git("rev-parse", "HEAD")
+    elif files:
+        shutil.rmtree(folder, ignore_errors=True)
+    return {"ok": ok, "results": results, "files": files, "sha": sha}
+
+
+def evidence_markdown(evidence: dict) -> str:
+    rows = ["## End-to-end scenarios", "",
+            "Run for real against the `todo` CLI in a fresh folder, on the final code of this PR.", "",
+            "| Scenario | Result |", "|---|---|"]
+    rows += [f"| {r.name} | {'✅ pass' if r.ok else '❌ fail'} |" for r in evidence["results"]]
+    slug, sha = git_ops.repo_slug(), evidence["sha"]
+    if evidence["files"] and slug and sha:
+        rows += ["", "<details open><summary>Screenshots</summary>", ""]
+        for f in evidence["files"]:
+            rel = f.relative_to(REPO_ROOT).as_posix()
+            rows.append(f"![{f.stem}](https://github.com/{slug}/blob/{sha}/{rel}?raw=true)")
+        rows += ["", "</details>"]
+    return "\n".join(rows)
 
 
 def refresh_branch(llm, cfg, spec, branch: str):
@@ -267,6 +311,13 @@ def run_once(push: bool = True, spec_file: str | None = None) -> int:
             hold = f"{cfg.base_branch} moved on and the branch could not be updated: {merged_in.note}"
             log(hold)
 
+    # Final end-to-end check on exactly what will be pushed (after main was merged in), with
+    # screenshots committed as evidence for the PR.
+    evidence = capture_evidence(spec, push)
+    if evidence and not evidence["ok"] and not hold:
+        hold = "end-to-end scenarios fail on the final code"
+        log(hold)
+
     pr = None
     if not push:
         log(f"--no-push: leaving branch {branch} local")
@@ -276,6 +327,8 @@ def run_once(push: bool = True, spec_file: str | None = None) -> int:
         git("push", "-u", "origin", branch)
         body = (f"Implements `{spec.path.name}`.\n\nFiles: {', '.join(result.files)}\n\n"
                 f"Tests passed after {result.attempts} attempt(s). Budget used: {budget}.")
+        if evidence:
+            body += "\n\n" + evidence_markdown(evidence)
         if git_ops.has_gh():
             pr = git_ops.run("gh", "pr", "create", "--base", cfg.base_branch, "--head",
                              branch, "--title", spec.title, "--body", body).stdout.strip()

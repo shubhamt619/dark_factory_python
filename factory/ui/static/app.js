@@ -6,6 +6,7 @@ const ICONS = {
   spec: '<path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12M6 8h4M6 10.5h4"/>',
   implement: '<path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/>',
   checks: '<path d="M8 1.8l5 2v4c0 3-2.2 5.2-5 6.4-2.8-1.2-5-3.4-5-6.4v-4z"/><path d="M5.6 8.2l1.7 1.7 3.2-3.4"/>',
+  verify: '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.8"/><path d="M4.5 6.5l2 1.5-2 1.5M8 10h3.5"/>',
   review: '<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>',
   pr: '<circle cx="4" cy="3.5" r="1.5"/><circle cx="4" cy="12.5" r="1.5"/><circle cx="12" cy="12.5" r="1.5"/><path d="M4 5v6M12 11V6.5c0-1.1-.9-2-2-2H7.5M9 3l-1.5 1.5L9 6"/>',
   ci: '<circle cx="8" cy="8" r="6"/><path d="M6.6 5.6l3.6 2.4-3.6 2.4z"/>',
@@ -16,6 +17,7 @@ const NODES = [
   { id: "spec", name: "Spec", kind: "Agent" },
   { id: "implement", name: "Implement", kind: "LLM agent" },
   { id: "checks", name: "Quality gate", kind: "ruff · pytest" },
+  { id: "verify", name: "Verify", kind: "Scenarios" },
   { id: "review", name: "Review", kind: "LLM agent" },
   { id: "pr", name: "Pull request", kind: "GitHub" },
   { id: "ci", name: "CI", kind: "GitHub Actions" },
@@ -24,11 +26,12 @@ const NODES = [
 
 const NODE_W = 184, NODE_H = 98, GAP = 44, X0 = 28, Y0 = 112, ROW_GAP = 100;
 // Two rows: build (spec .. review) and ship (pr .. merge), ship indented under build.
-const GRID = { spec: [0, 0], implement: [1, 0], checks: [2, 0], review: [3, 0], pr: [1, 1], ci: [2, 1], merge: [3, 1] };
+const GRID = { spec: [0, 0], implement: [1, 0], checks: [2, 0], verify: [3, 0], review: [4, 0],
+  pr: [2, 1], ci: [3, 1], merge: [4, 1] };
 const posOf = (id) => ({ x: X0 + GRID[id][0] * (NODE_W + GAP), y: Y0 + GRID[id][1] * (NODE_H + ROW_GAP) });
-const PORTS = { spec: ["out"], implement: ["in", "out"], checks: ["in", "out"], review: ["in", "down"],
+const PORTS = { spec: ["out"], implement: ["in", "out"], checks: ["in", "out"], verify: ["in", "out"], review: ["in", "down"],
   pr: ["up", "out"], ci: ["in", "out"], merge: ["in"] };
-const WORLD_W = X0 * 2 + 4 * NODE_W + 3 * GAP;
+const WORLD_W = X0 * 2 + 5 * NODE_W + 4 * GAP;
 const WORLD_H = Y0 + 2 * NODE_H + ROW_GAP + 36;
 
 /* ------------------------------------------------------------------ state */
@@ -108,7 +111,7 @@ function derive(events, summary) {
       case "stage": {
         const n = nodes[e.node];
         if (!n) break;
-        if (e.node === "checks" && e.status === "fail") run.retries++;
+        if ((e.node === "checks" || (e.node === "verify" && !e.final)) && e.status === "fail") run.retries++;
         if (e.node === "review" && e.status === "warn") run.changeRounds++;
         if (e.status === "running" || !n.events.length || n.events[n.events.length - 1].status !== "running") {
           n.events.push({ ...e, started: e.ts });
@@ -133,7 +136,7 @@ function derive(events, summary) {
     }
   }
   // A failed gate counts as a retry once the implementer has started its next attempt.
-  const lastFailUnretried = nodes.checks.status === "fail" && nodes.implement.status !== "running";
+  const lastFailUnretried = (nodes.checks.status === "fail" || nodes.verify.status === "fail") && nodes.implement.status !== "running";
   run.retryUsed = Math.max(0, run.retries - (lastFailUnretried ? 1 : 0));
   return { nodes, run };
 }
@@ -168,6 +171,15 @@ function nodeLines(id, n, run) {
       if (st === "fail") return [{ t: "Checks failed", strong: true }, { t: gateSummary(last.output).headline }];
       if (st === "stopped") return [{ t: "Stopped", strong: true }, { t: attempt }];
       return [{ t: summaryLine(last.output) || "All checks passed", strong: true }, { t: attempt }];
+    case "verify": {
+      const sc = last.scenarios || [];
+      const passed = sc.filter((s) => s.ok).length;
+      if (st === "running") return [{ t: `Running ${plural(last.count || 0, "scenario")}…`, strong: true }, { t: last.final ? "Final code, with screenshots" : attempt }];
+      if (st === "skipped") return [{ t: "No scenarios", strong: true }, { t: "The spec has none" }];
+      if (st === "fail") return [{ t: `${sc.length - passed} of ${sc.length} failed`, strong: true }, { t: last.final ? "Final code" : attempt }];
+      if (st === "stopped") return [{ t: "Stopped", strong: true }, { t: attempt }];
+      return [{ t: `${passed}/${sc.length} scenarios passed`, strong: true }, { t: (last.screenshots || []).length ? plural(last.screenshots.length, "screenshot") : (last.final ? "Final code" : attempt) }];
+    }
     case "review":
       if (st === "running") return [{ t: last.round ? `Round ${last.round}` : "Reading the diff", strong: true }, { t: llmLine(n) || "Waiting for the model…" }];
       if (st === "ok") return [{ t: "Approved", strong: true }, { t: [last.round ? `Round ${last.round}` : "", took].filter(Boolean).join(" · ") || " " }];
@@ -255,7 +267,7 @@ function renderEdges(nodes, run) {
   const parts = [`<text class="lane" x="${X0}" y="${Y0 - 14}">BUILD</text>`,
     `<text class="lane" x="${posOf("pr").x}" y="${posOf("pr").y - 14}">SHIP</text>`];
   const cls = (a, b) => edgeClass(nodes[a], nodes[b]);
-  for (const [a, b] of [["spec", "implement"], ["implement", "checks"], ["checks", "review"], ["pr", "ci"], ["ci", "merge"]]) {
+  for (const [a, b] of [["spec", "implement"], ["implement", "checks"], ["checks", "verify"], ["verify", "review"], ["pr", "ci"], ["ci", "merge"]]) {
     const p = posOf(a), q = posOf(b);
     const y = p.y + NODE_H / 2;
     parts.push(`<path class="edge ${cls(a, b)}" d="M${p.x + NODE_W + 5},${y} L${q.x - 5},${y}"/>`);
@@ -524,6 +536,11 @@ function renderInspector(model, summary) {
   } else if (id === "implement" || id === "checks") {
     body = `<div class="section"><div class="section-title">${id === "implement" ? "Attempts" : "Runs of the gate"}</div>${
       n.events.slice().reverse().map((ev) => attemptCard(id, ev)).join("")}</div>`;
+  } else if (id === "verify") {
+    const finalEv = n.events.slice().reverse().find((ev) => ev.final && ev.scenarios) || n.events.slice().reverse().find((ev) => ev.scenarios);
+    body = finalEv ? `<div class="section"><div class="section-title">${finalEv.final ? "Final run, on the code that was pushed" : "Latest run"}</div>
+        ${finalEv.scenarios.map((sc) => scenarioCard(sc, summary)).join("")}</div>`
+      : `<div class="section"><p class="desc">${esc(last.reason || "No scenario results yet.")}</p></div>`;
   } else if (id === "review") {
     body = `<div class="section"><div class="section-title">Rounds</div>${n.events.slice().reverse().map(reviewCard).join("")}</div>`;
   } else if (id === "pr") {
@@ -555,12 +572,23 @@ function renderInspector(model, summary) {
     </div><div class="insp-body">${body}</div>`;
 }
 
+function scenarioCard(sc, summary) {
+  const shot = sc.screenshot && summary ? `/api/runs/${encodeURIComponent(summary.id)}/files/${encodeURIComponent(sc.screenshot)}` : null;
+  const transcript = sc.steps.map((s) => `$ ${s.command}   (exit ${s.exit})${s.output ? "\n" + s.output : ""}${s.problems.length ? "\n" + s.problems.map((p) => "✗ " + p).join("\n") : ""}`).join("\n\n");
+  return `<div class="attempt"><div class="attempt-head"><span class="name">${esc(sc.name)}</span>${pill(sc.ok ? "ok" : "fail")}<span class="meta">${plural(sc.steps.length, "step")}</span></div>
+    <div class="attempt-body">
+      ${shot ? `<a href="${shot}" target="_blank" rel="noopener"><img class="shot" src="${shot}" alt="Screenshot of ${esc(sc.name)}"></a>` : ""}
+      <details${shot ? "" : " open"}><summary>Transcript</summary><pre class="code${sc.ok ? "" : " fail"}">${esc(transcript)}</pre></details>
+    </div></div>`;
+}
+
 function pendingText(id, summary) {
   if (summary && summary.status !== "running") return "This step did not run in this run.";
   return {
     spec: "Picks the lowest-numbered spec marked to-do, or drafts a new one when the queue is empty.",
     implement: "Writes the code and tests for the spec on a new branch.",
     checks: "Runs ruff and pytest, the same gate as CI. Failures go back to the implementer.",
+    verify: "Runs the spec's end-to-end scenarios against the real todo CLI, and screenshots them for the PR.",
     review: "Reads the diff against the spec and approves or requests changes.",
     pr: "Pushes the branch and opens a pull request with the review attached.",
     ci: "Waits for GitHub Actions on the pull request.",
