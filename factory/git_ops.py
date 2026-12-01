@@ -1,6 +1,7 @@
 """Thin wrappers around git and gh."""
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 
@@ -27,6 +28,26 @@ def branch_exists(name: str) -> bool:
     local = run("git", "rev-parse", "--verify", "--quiet", name, check=False).returncode == 0
     remote = git("ls-remote", "--heads", "origin", name, check=False) != ""
     return local or remote
+
+
+def open_pr_for(branch_prefix: str) -> str | None:
+    """URL of an open PR whose head branch is `branch_prefix` or `branch_prefix-N`."""
+    out = run("gh", "pr", "list", "--state", "open", "--json", "url,headRefName",
+              check=False).stdout
+    for pr in json.loads(out or "[]"):
+        head = pr["headRefName"]
+        if head == branch_prefix or head.startswith(branch_prefix + "-"):
+            return pr["url"]
+    return None
+
+
+def free_branch_name(base_name: str) -> str:
+    """base_name, or base_name-2, -3, ... if earlier attempts left branches behind."""
+    name, n = base_name, 1
+    while branch_exists(name):
+        n += 1
+        name = f"{base_name}-{n}"
+    return name
 
 
 def has_gh() -> bool:
