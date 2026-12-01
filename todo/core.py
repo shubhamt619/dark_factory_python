@@ -14,12 +14,14 @@ class TodoList:
                 self.items = data.get("items", [])
                 self._next_id = data.get("next_id", 1)
             else:
+                # Legacy list format: derive next_id from existing items.
                 self.items = data
-            if self.items:
-                self._next_id = max(self._next_id, max(item["id"] for item in self.items) + 1)
+                self._next_id = max((i["id"] for i in self.items), default=0) + 1
 
     def _save(self):
-        self.path.write_text(json.dumps({"items": self.items, "next_id": self._next_id}, indent=2))
+        self.path.write_text(
+            json.dumps({"items": self.items, "next_id": self._next_id}, indent=2)
+        )
 
     def add(self, text):
         item = {"id": self._next_id, "text": text, "done": False}

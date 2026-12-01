@@ -65,5 +65,6 @@ def test_ids_not_reused_across_reload(tmp_path):
     todos.add("a")
     todos.add("b")
     todos.delete(2)
+    # Reload from disk and add again; id must still be 3.
     new = TodoList(path).add("c")
     assert new["id"] == 3

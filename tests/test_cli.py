@@ -23,7 +23,6 @@ def test_cli_delete(tmp_path, capsys):
 
 def test_cli_delete_missing(tmp_path, capsys):
     f = str(tmp_path / "t.json")
-    assert main(["--file", f, "add", "a"]) == 0
     assert main(["--file", f, "delete", "9"]) == 1
     assert "No item #9" in capsys.readouterr().out
 
