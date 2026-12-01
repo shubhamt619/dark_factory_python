@@ -87,3 +87,12 @@ def test_evidence_markdown_embeds_screenshots(monkeypatch, tmp_path):
     md = factory_run.evidence_markdown({"results": [ok, bad], "files": [shot], "sha": "abc123"})
     assert "| Count | ✅ pass |" in md and "| Broken | ❌ fail |" in md
     assert "https://github.com/o/r/blob/abc123/evidence/0012-count/01-count.png?raw=true" in md
+
+
+def test_escape_codes_in_expectations_are_decoded():
+    out = "\x1b[32m[x] 1. Buy milk\x1b[0m"
+    plain = verify.strip_ansi(out)
+    assert verify.matches(r"\033[32m[x] 1. Buy milk\033[0m", out, plain)
+    assert verify.matches(r"\e[32m[x]", out, plain)
+    assert verify.matches("[x] 1. Buy milk", out, plain)       # plain text matches colored output
+    assert not verify.matches(r"\033[31m[x]", out, plain)      # wrong color does not
