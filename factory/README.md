@@ -35,6 +35,8 @@ Settings come from the defaults in `config.py`, then `factory/config.toml`, then
 | --- | --- |
 | `FACTORY_BASE_URL` | OpenAI-compatible base URL |
 | `FACTORY_MODEL` | model id, or `auto` for the first one from `GET /v1/models` |
+| `FACTORY_SPEC_MODEL`, `FACTORY_IMPLEMENTER_MODEL`, `FACTORY_REVIEWER_MODEL` | a different model per role (default: `FACTORY_MODEL`). Each must be served, or the run stops at startup |
+| `FACTORY_REVIEWER_THINKING` | let the reviewer think before answering, even when `FACTORY_THINKING` is off |
 | `FACTORY_API_KEY_ENV` | name of the env var holding the key (default `OMLX_API_KEY`) |
 | `FACTORY_MAX_CALLS`, `FACTORY_MAX_TOKENS` | per-run budget cap |
 | `FACTORY_MAX_ATTEMPTS` | implementer retries |

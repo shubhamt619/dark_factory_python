@@ -15,7 +15,7 @@ class FakeLLM:
         self.prompts = []
         self.temperatures = []
 
-    def chat(self, system, user, label="llm", temperature=None):
+    def chat(self, system, user, label="llm", temperature=None, role=None):
         self.prompts.append(user)
         self.temperatures.append(temperature)
         return self.replies.pop(0)

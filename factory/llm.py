@@ -43,6 +43,8 @@ class LLM:
         self.budget = budget
         self.base_url = cfg.base_url.rstrip("/")
         self.model = cfg.model
+        self.role_models = {"spec": cfg.spec_model, "implementer": cfg.implementer_model,
+                            "reviewer": cfg.reviewer_model}
 
     def _request(self, method: str, path: str, body: dict | None = None) -> dict:
         headers = {"Content-Type": "application/json"}
@@ -66,7 +68,8 @@ class LLM:
         return [m["id"] for m in self._request("GET", "/models").get("data", [])]
 
     def resolve_model(self) -> str:
-        """Check the server is up and pick the model ('auto' = first listed)."""
+        """Check the server is up and pick the model ('auto' = first listed). Role models
+        that are set must be served too. Returns the default model."""
         models = self.list_models()
         if not models:
             raise RuntimeError("server returned no models")
@@ -74,15 +77,22 @@ class LLM:
             self.model = models[0]
         elif self.model not in models:
             raise RuntimeError(f"model {self.model!r} not served; available: {models}")
+        for role, name in self.role_models.items():
+            if name and name not in models:
+                raise RuntimeError(f"{role} model {name!r} not served; available: {models}")
         return self.model
 
+    def model_for(self, role: str | None) -> str:
+        return self.role_models.get(role or "") or self.model
+
     def chat(self, system: str, user: str, label: str = "llm",
-             temperature: float | None = None, honor_pause: bool = True) -> str:
+             temperature: float | None = None, honor_pause: bool = True,
+             role: str | None = None) -> str:
         if honor_pause and paused(self.cfg):
             raise FactoryStop("kill switch is on")
         self.budget.check()
         body = {
-            "model": self.model,
+            "model": self.model_for(role),
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -90,7 +100,8 @@ class LLM:
             "temperature": self.cfg.temperature if temperature is None else temperature,
             "max_tokens": self.cfg.max_output_tokens,
         }
-        if not self.cfg.thinking:
+        thinking = self.cfg.thinking or (role == "reviewer" and self.cfg.reviewer_thinking)
+        if not thinking:
             # Qwen3-style templates (oMLX, vLLM, mlx-lm): skip the hidden reasoning phase.
             body["chat_template_kwargs"] = {"enable_thinking": False}
         if self.cfg.stream:

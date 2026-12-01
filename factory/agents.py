@@ -61,7 +61,7 @@ def spec_agent(llm: LLM, name: str | None = None) -> specs.Spec:
         SPEC_SYSTEM,
         f"Current code:\n\n{repo_snapshot()}\n\nExisting specs:\n\n{existing}\n\n"
         "Write the next spec.",
-        label="spec agent",
+        label="spec agent", role="spec",
     )
     text = re.sub(r"^```\w*\n|```\s*$", "", text.strip(), flags=re.MULTILINE).strip() + "\n"
     if not specs.STATUS_RE.search(text):
@@ -155,7 +155,7 @@ def implementer(
             prompt += f"\n\nYour previous attempt was rejected. Fix it.\n{feedback}"
         meta = {"attempt": attempt, "max_attempts": cfg.max_attempts, "round": review_round}
         events.stage("implement", "running", **meta, feedback=feedback[-3000:])
-        reply = llm.chat(system, prompt, label="implementer")
+        reply = llm.chat(system, prompt, label="implementer", role="implementer")
         files = apply_files(reply, cfg)
         touched.update(files)
         if not files:
@@ -272,12 +272,12 @@ def reviewer(llm: LLM, spec: specs.Spec, diff: str, previous: Review | None = No
     if previous is not None:
         listed = "\n".join(f"- {c}" for c in previous.comments) or previous.summary
         prompt = FOLLOW_UP.format(previous=listed) + "\n\n" + prompt
-    reply = llm.chat(REVIEW_SYSTEM, prompt, label="reviewer", temperature=0.0)
+    reply = llm.chat(REVIEW_SYSTEM, prompt, label="reviewer", role="reviewer", temperature=0.0)
     review = parse_review(reply)
     if review is None:
         # One repair attempt before giving up; the verdict must never be guessed.
         reply = llm.chat(REVIEW_SYSTEM, f"{prompt}\n\nYour reply was:\n{reply[:4000]}\n\n{REPAIR}",
-                         label="reviewer", temperature=0.0)
+                         label="reviewer", role="reviewer", temperature=0.0)
         review = parse_review(reply)
     if review is None:
         return Review("request_changes", "Reviewer reply was not valid JSON.", [reply[:500]])

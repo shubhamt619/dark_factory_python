@@ -13,6 +13,10 @@ CONFIG_FILE = REPO_ROOT / "factory" / "config.toml"
 ENV_MAP = {
     "FACTORY_BASE_URL": "base_url",
     "FACTORY_MODEL": "model",
+    "FACTORY_SPEC_MODEL": "spec_model",
+    "FACTORY_IMPLEMENTER_MODEL": "implementer_model",
+    "FACTORY_REVIEWER_MODEL": "reviewer_model",
+    "FACTORY_REVIEWER_THINKING": "reviewer_thinking",
     "FACTORY_API_KEY_ENV": "api_key_env",
     "FACTORY_MAX_CALLS": "max_calls",
     "FACTORY_MAX_TOKENS": "max_tokens",
@@ -31,6 +35,13 @@ class Config:
     base_url: str = "http://localhost:8000/v1"
     # "auto" = use the first model listed by GET /v1/models.
     model: str = "auto"
+    # Per-role models. Empty = use `model`. Giving the reviewer a different model than the
+    # implementer gives you an independent second opinion.
+    spec_model: str = ""
+    implementer_model: str = ""
+    reviewer_model: str = ""
+    # Let the reviewer think before answering even when `thinking` is off.
+    reviewer_thinking: bool = False
     # Name of the env var holding the API key (key itself never goes in config).
     api_key_env: str = "OMLX_API_KEY"
     temperature: float = 0.2
