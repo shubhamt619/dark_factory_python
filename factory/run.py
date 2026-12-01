@@ -257,6 +257,8 @@ def main(argv=None) -> int:
             cfg = load_config()
             llm = LLM(cfg, Budget(cfg.max_calls, cfg.max_tokens))
             log(f"models at {cfg.base_url}: {llm.list_models()}; using {llm.resolve_model()}")
+            for role in ("spec", "implementer", "reviewer"):
+                log(f"  {role}: {llm.model_for(role)}")
             return 0
         return run_once(push=not args.no_push, spec_file=args.spec)
     except FactoryStop as e:
