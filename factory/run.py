@@ -1,0 +1,119 @@
+"""Entry point: python -m factory.run --once
+
+One iteration: pick (or draft) a spec -> implement on a branch with tests -> open a PR ->
+review the PR diff. Never merges.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+
+from factory import agents, git_ops
+from factory.config import load_config, paused
+from factory.git_ops import git
+from factory.llm import LLM, Budget, FactoryStop
+
+
+def log(msg: str):
+    print(f"[factory {time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def discard_branch(base: str, branch: str):
+    git("reset", "--hard")
+    git("clean", "-fd", "--", "todo", "tests", "specs")
+    git("checkout", base)
+    git("branch", "-D", branch, check=False)
+
+
+def run_once(push: bool = True) -> int:
+    cfg = load_config()
+    if paused(cfg):
+        log(f"kill switch is on ({cfg.kill_file} or FACTORY_PAUSED); doing nothing")
+        return 0
+    if not git_ops.is_clean():
+        log("working tree is not clean; refusing to run")
+        return 2
+
+    git("checkout", cfg.base_branch)
+    git("pull", "--ff-only", check=False)
+
+    budget = Budget(cfg.max_calls, cfg.max_tokens)
+    llm = LLM(cfg, budget)
+    model = llm.resolve_model()
+    log(f"server {cfg.base_url} is up; model {model}")
+
+    spec = agents.spec_agent(llm)
+    log(f"spec: {spec.path.name} ({spec.title})")
+    if git_ops.branch_exists(spec.branch):
+        log(f"branch {spec.branch} already exists (PR pending?); nothing to do")
+        return 0
+
+    git("checkout", "-b", spec.branch)
+    try:
+        result = agents.implementer(llm, cfg, spec)
+    except BaseException:
+        discard_branch(cfg.base_branch, spec.branch)
+        raise
+    if not result.ok:
+        log(f"implementer failed after {result.attempts} attempts; discarding branch")
+        print(result.test_output[-2000:])
+        discard_branch(cfg.base_branch, spec.branch)
+        return 1
+
+    spec.mark_done()
+    git("add", "--", "todo", "tests", "specs")
+    git("commit", "-m", f"{spec.title} (spec {spec.number:04d})\n\nImplemented by the factory "
+        f"agent loop using {model} in {result.attempts} attempt(s).")
+    log(f"committed on {spec.branch}: {', '.join(result.files)}")
+
+    review = agents.reviewer(llm, spec, git_ops.diff(cfg.base_branch))
+    log(f"reviewer verdict: {review.verdict}")
+    print(review.markdown(model))
+
+    if not push:
+        log(f"--no-push: leaving branch {spec.branch} local")
+    else:
+        git("push", "-u", "origin", spec.branch)
+        body = (f"Implements `{spec.path.name}`.\n\nFiles: {', '.join(result.files)}\n\n"
+                f"Tests passed after {result.attempts} attempt(s). Budget used: {budget}.")
+        if git_ops.has_gh():
+            pr = git_ops.run("gh", "pr", "create", "--base", cfg.base_branch, "--head",
+                             spec.branch, "--title", spec.title, "--body", body).stdout.strip()
+            log(f"opened PR {pr}")
+            git_ops.run("gh", "pr", "comment", pr, "--body", review.markdown(model), check=False)
+        else:
+            log("gh not available/authenticated; open the PR here: "
+                + git_ops.remote_compare_url(spec.branch, cfg.base_branch))
+
+    git("checkout", cfg.base_branch)
+    log(f"done. budget used: {budget}")
+    return 0
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="factory")
+    parser.add_argument("--once", action="store_true", help="run a single iteration")
+    parser.add_argument("--check", action="store_true", help="only check the server and model")
+    parser.add_argument("--no-push", action="store_true", help="commit locally, no push/PR")
+    args = parser.parse_args(argv)
+
+    if not (args.once or args.check):
+        parser.error("pass --once or --check (continuous mode is not implemented yet)")
+    try:
+        if args.check:
+            cfg = load_config()
+            llm = LLM(cfg, Budget(cfg.max_calls, cfg.max_tokens))
+            log(f"models at {cfg.base_url}: {llm.list_models()}; using {llm.resolve_model()}")
+            return 0
+        return run_once(push=not args.no_push)
+    except FactoryStop as e:
+        log(f"stopped: {e}")
+        return 3
+    except RuntimeError as e:
+        log(f"error: {e}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

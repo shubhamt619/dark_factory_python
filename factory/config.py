@@ -1,0 +1,96 @@
+"""Factory configuration: defaults < factory/config.toml < environment variables."""
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, fields
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+CONFIG_FILE = REPO_ROOT / "factory" / "config.toml"
+
+# env var -> config field
+ENV_MAP = {
+    "FACTORY_BASE_URL": "base_url",
+    "FACTORY_MODEL": "model",
+    "FACTORY_API_KEY_ENV": "api_key_env",
+    "FACTORY_MAX_CALLS": "max_calls",
+    "FACTORY_MAX_TOKENS": "max_tokens",
+    "FACTORY_MAX_ATTEMPTS": "max_attempts",
+    "FACTORY_BASE_BRANCH": "base_branch",
+    "FACTORY_TEST_COMMAND": "test_command",
+    "FACTORY_STREAM": "stream",
+    "FACTORY_THINKING": "thinking",
+}
+
+
+@dataclass
+class Config:
+    # OpenAI-compatible endpoint. Default is a local oMLX server.
+    base_url: str = "http://localhost:8000/v1"
+    # "auto" = use the first model listed by GET /v1/models.
+    model: str = "auto"
+    # Name of the env var holding the API key (key itself never goes in config).
+    api_key_env: str = "OMLX_API_KEY"
+    temperature: float = 0.2
+    request_timeout: int = 600
+    max_output_tokens: int = 8192
+    # Stream replies and show live progress.
+    stream: bool = True
+    # False sends chat_template_kwargs.enable_thinking=false (Qwen3-style models on
+    # oMLX/vLLM). Set true for providers that reject that field.
+    thinking: bool = False
+    # Per-run budget.
+    max_calls: int = 12
+    max_tokens: int = 200_000
+    # Implementer retries when tests fail.
+    max_attempts: int = 3
+    base_branch: str = "main"
+    test_command: str = "python -m pytest -q"
+    # Files the implementer may write (path prefixes).
+    writable_paths: tuple = ("todo/", "tests/")
+    kill_file: str = ".factory-paused"
+
+    @property
+    def api_key(self) -> str | None:
+        return os.environ.get(self.api_key_env) or None
+
+
+def load_dotenv(path: Path = REPO_ROOT / ".env"):
+    """Load KEY=value lines from the repo's .env (gitignored); real env vars win."""
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, val = line.removeprefix("export ").split("=", 1)
+            os.environ.setdefault(key.strip(), val.strip().strip("'\""))
+
+
+def load_config() -> Config:
+    load_dotenv()
+    cfg = Config()
+    if CONFIG_FILE.exists():
+        data = tomllib.loads(CONFIG_FILE.read_text())
+        for f in fields(cfg):
+            if f.name in data:
+                val = data[f.name]
+                setattr(cfg, f.name, tuple(val) if isinstance(val, list) else val)
+    for env, name in ENV_MAP.items():
+        if env in os.environ:
+            current = getattr(cfg, name)
+            raw = os.environ[env]
+            if isinstance(current, bool):
+                setattr(cfg, name, raw.lower() in ("1", "true", "yes"))
+            elif isinstance(current, int):
+                setattr(cfg, name, int(raw))
+            else:
+                setattr(cfg, name, raw)
+    return cfg
+
+
+def paused(cfg: Config) -> bool:
+    """Kill switch: a .factory-paused file in the repo root, or FACTORY_PAUSED=1."""
+    if os.environ.get("FACTORY_PAUSED", "").lower() in ("1", "true", "yes"):
+        return True
+    return (REPO_ROOT / cfg.kill_file).exists()
