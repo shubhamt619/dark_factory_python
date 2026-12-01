@@ -52,6 +52,7 @@ def spec_agent(llm: LLM) -> specs.Spec:
         SPEC_SYSTEM,
         f"Current code:\n\n{repo_snapshot()}\n\nExisting specs:\n\n{existing}\n\n"
         "Write the next spec.",
+        label="spec agent",
     )
     text = re.sub(r"^```\w*\n|```\s*$", "", text.strip(), flags=re.M).strip() + "\n"
     if not specs.STATUS_RE.search(text):
@@ -121,7 +122,7 @@ def implementer(llm: LLM, cfg: Config, spec: specs.Spec) -> ImplResult:
         prompt = f"Spec ({spec.path.name}):\n\n{spec.text}\n\nCurrent code:\n\n{repo_snapshot()}"
         if feedback:
             prompt += f"\n\nYour previous attempt failed. Fix it.\n{feedback}"
-        reply = llm.chat(system, prompt)
+        reply = llm.chat(system, prompt, label="implementer")
         files = apply_files(reply, cfg)
         touched.update(files)
         if not files:
@@ -157,7 +158,10 @@ class Review:
 
 
 def reviewer(llm: LLM, spec: specs.Spec, diff: str) -> Review:
-    reply = llm.chat(REVIEW_SYSTEM, f"Spec:\n\n{spec.text}\n\nDiff:\n\n{diff[:60000]}")
+    reply = llm.chat(
+        REVIEW_SYSTEM, f"Spec:\n\n{spec.text}\n\nDiff:\n\n{diff[:60000]}",
+        label="reviewer",
+    )
     m = re.search(r"\{.*\}", reply, re.S)
     try:
         data = json.loads(m.group(0)) if m else {}

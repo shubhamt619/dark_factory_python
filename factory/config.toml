@@ -6,6 +6,9 @@ base_url = "http://localhost:8000/v1"   # local oMLX server
 model = "auto"                          # "auto" = first model from GET /v1/models
 api_key_env = "OMLX_API_KEY"            # env var holding the API key
 
+stream = true           # live token progress while the model writes
+thinking = false        # skip Qwen-style hidden reasoning (faster)
+
 max_calls = 12          # LLM calls per run
 max_tokens = 200000     # total tokens per run
 max_attempts = 3        # implementer retries when tests fail

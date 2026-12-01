@@ -19,6 +19,8 @@ ENV_MAP = {
     "FACTORY_MAX_ATTEMPTS": "max_attempts",
     "FACTORY_BASE_BRANCH": "base_branch",
     "FACTORY_TEST_COMMAND": "test_command",
+    "FACTORY_STREAM": "stream",
+    "FACTORY_THINKING": "thinking",
 }
 
 
@@ -33,6 +35,11 @@ class Config:
     temperature: float = 0.2
     request_timeout: int = 600
     max_output_tokens: int = 8192
+    # Stream replies and show live progress.
+    stream: bool = True
+    # False sends chat_template_kwargs.enable_thinking=false (Qwen3-style models on
+    # oMLX/vLLM). Set true for providers that reject that field.
+    thinking: bool = False
     # Per-run budget.
     max_calls: int = 12
     max_tokens: int = 200_000
@@ -73,7 +80,12 @@ def load_config() -> Config:
         if env in os.environ:
             current = getattr(cfg, name)
             raw = os.environ[env]
-            setattr(cfg, name, type(current)(raw) if isinstance(current, int) else raw)
+            if isinstance(current, bool):
+                setattr(cfg, name, raw.lower() in ("1", "true", "yes"))
+            elif isinstance(current, int):
+                setattr(cfg, name, int(raw))
+            else:
+                setattr(cfg, name, raw)
     return cfg
 
 

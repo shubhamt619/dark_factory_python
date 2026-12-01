@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import re
+import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -73,26 +75,83 @@ class LLM:
             raise RuntimeError(f"model {self.model!r} not served; available: {models}")
         return self.model
 
-    def chat(self, system: str, user: str) -> str:
+    def chat(self, system: str, user: str, label: str = "llm") -> str:
         if paused(self.cfg):
             raise FactoryStop("kill switch is on")
         self.budget.check()
-        resp = self._request(
-            "POST",
-            "/chat/completions",
-            {
-                "model": self.model,
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-                "temperature": self.cfg.temperature,
-                "max_tokens": self.cfg.max_output_tokens,
-            },
-        )
-        text = resp["choices"][0]["message"].get("content") or ""
-        usage = resp.get("usage") or {}
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "temperature": self.cfg.temperature,
+            "max_tokens": self.cfg.max_output_tokens,
+        }
+        if not self.cfg.thinking:
+            # Qwen3-style templates (oMLX, vLLM, mlx-lm): skip the hidden reasoning phase.
+            body["chat_template_kwargs"] = {"enable_thinking": False}
+        if self.cfg.stream:
+            text, usage = self._stream(body, label)
+        else:
+            resp = self._request("POST", "/chat/completions", body)
+            text = resp["choices"][0]["message"].get("content") or ""
+            usage = resp.get("usage") or {}
         tokens = usage.get("total_tokens") or (len(system) + len(user) + len(text)) // 4
         self.budget.record(tokens)
         # Reasoning models may inline their chain of thought.
         return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+
+    def _stream(self, body: dict, label: str) -> tuple[str, dict]:
+        """Stream the reply over SSE, printing a live progress line to stderr."""
+        body = {**body, "stream": True, "stream_options": {"include_usage": True}}
+        headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
+        if self.cfg.api_key:
+            headers["Authorization"] = f"Bearer {self.cfg.api_key}"
+        req = urllib.request.Request(
+            self.base_url + "/chat/completions", data=json.dumps(body).encode(),
+            headers=headers, method="POST",
+        )
+        parts: list[str] = []
+        usage: dict = {}
+        chunks = thinking = 0
+        start = last = time.monotonic()
+        try:
+            with urllib.request.urlopen(req, timeout=self.cfg.request_timeout) as resp:
+                for raw in resp:
+                    line = raw.decode(errors="replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    event = json.loads(data)
+                    usage = event.get("usage") or usage
+                    for choice in event.get("choices") or []:
+                        delta = choice.get("delta") or {}
+                        if delta.get("content"):
+                            parts.append(delta["content"])
+                            chunks += 1
+                        if delta.get("reasoning_content") or delta.get("reasoning"):
+                            thinking += 1
+                    now = time.monotonic()
+                    if now - last >= 1:
+                        last = now
+                        self._progress(label, chunks, thinking, now - start)
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode(errors="replace")[:500]
+            raise RuntimeError(f"POST /chat/completions -> HTTP {e.code}: {detail}") from None
+        except urllib.error.URLError as e:
+            raise RuntimeError(f"cannot reach {self.base_url}: {e.reason}") from None
+        except TimeoutError:
+            raise RuntimeError(f"no data from model for {self.cfg.request_timeout}s") from None
+        self._progress(label, chunks, thinking, time.monotonic() - start)
+        sys.stderr.write("\n")
+        return "".join(parts), usage
+
+    @staticmethod
+    def _progress(label: str, chunks: int, thinking: int, secs: float):
+        rate = chunks / secs if secs else 0
+        extra = f", {thinking} thinking" if thinking else ""
+        sys.stderr.write(f"\r    {label}: ~{chunks} tokens{extra}, {secs:.0f}s ({rate:.1f} tok/s)  ")
+        sys.stderr.flush()

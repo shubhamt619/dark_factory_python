@@ -38,6 +38,8 @@ Settings come from the defaults in `config.py`, then `factory/config.toml`, then
 | `FACTORY_MAX_CALLS`, `FACTORY_MAX_TOKENS` | per-run budget cap |
 | `FACTORY_MAX_ATTEMPTS` | implementer retries |
 | `FACTORY_BASE_BRANCH`, `FACTORY_TEST_COMMAND` | git base branch, test command |
+| `FACTORY_STREAM` | stream replies with a live token counter (default on) |
+| `FACTORY_THINKING` | allow Qwen-style hidden reasoning (default off, which is faster) |
 
 The API key never goes in the config file. Put it in a `.env` file in the repo root
 (gitignored), as a line like `OMLX_API_KEY=your-key`, or export it in your shell. A variable
