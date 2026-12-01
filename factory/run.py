@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 import time
 
@@ -131,15 +132,16 @@ def run_once(push: bool = True, spec_file: str | None = None) -> int:
     if holder is not None:
         log(f"another factory run is in progress (pid {holder}); refusing to start")
         return 4
-    if not git_ops.is_clean():
-        log("working tree is not clean; refusing to run")
-        return 2
-
-    update_and_maybe_reexec(cfg)
-
+    # Record the run before anything can fail, so the UI always shows why a run ended.
     events.start_run(base_url=cfg.base_url, base_branch=cfg.base_branch,
                      budget={"max_calls": cfg.max_calls, "max_tokens": cfg.max_tokens},
                      auto_merge=getattr(cfg, "auto_merge", False), push=push)
+    if not git_ops.is_clean():
+        log("working tree is not clean; refusing to run")
+        events.end_run("fail", "The working tree has uncommitted changes.")
+        return 2
+
+    update_and_maybe_reexec(cfg)
     budget = Budget(cfg.max_calls, cfg.max_tokens)
     llm = LLM(cfg, budget)
     model = llm.resolve_model()
@@ -260,6 +262,12 @@ def main(argv=None) -> int:
     except RuntimeError as e:
         log(f"error: {e}")
         events.end_run("fail", str(e))
+        return 1
+    except subprocess.CalledProcessError as e:
+        detail = (e.stderr or e.stdout or "").strip().splitlines()
+        msg = f"`{' '.join(map(str, e.cmd))}` failed: {detail[-1] if detail else e.returncode}"
+        log(f"error: {msg}")
+        events.end_run("fail", msg)
         return 1
     except BaseException as e:
         events.end_run("fail", f"{type(e).__name__}: {e}")

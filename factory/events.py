@@ -32,10 +32,17 @@ _last_progress = 0.0
 
 
 def start_run(**meta) -> str:
+    """Open a new run log. After a self-update restart (same process, FACTORY_RUN_ID set),
+    keep writing to the same run instead of starting a second one."""
     global _path
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    resumed = os.environ.get("FACTORY_RUN_ID")
+    if resumed and (RUNS_DIR / f"{resumed}.jsonl").exists():
+        _path = RUNS_DIR / f"{resumed}.jsonl"
+        return resumed
     run_id = time.strftime("%Y%m%d-%H%M%S")
     _path = RUNS_DIR / f"{run_id}.jsonl"
+    os.environ["FACTORY_RUN_ID"] = run_id  # inherited across os.execv
     emit("run_start", run_id=run_id, pid=os.getpid(), **meta)
     return run_id
 

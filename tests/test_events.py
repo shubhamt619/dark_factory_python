@@ -15,6 +15,7 @@ def state_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(events, "STATE_DIR", tmp_path)
     monkeypatch.setattr(events, "RUNS_DIR", tmp_path / "runs")
     monkeypatch.setattr(events, "LOCK_FILE", tmp_path / "run.lock")
+    monkeypatch.delenv("FACTORY_RUN_ID", raising=False)
     server._summary_cache.clear()
     yield tmp_path
     events._path = None
@@ -159,3 +160,28 @@ def test_start_run_reports_a_run_that_dies_before_recording(state_dir, monkeypat
     monkeypatch.setattr(server.subprocess, "Popen", fake_popen)
     code, body = server.start_run()
     assert code == 500 and "git pull failed" in body["error"]
+
+
+def test_restart_after_self_update_continues_the_same_run(state_dir):
+    first = events.start_run()
+    events._path = None  # os.execv: same process, fresh module state, env kept
+    assert events.start_run() == first
+    assert len(list((state_dir / "runs").glob("*.jsonl"))) == 1
+
+
+def test_run_that_fails_before_any_step_is_recorded(state_dir, monkeypatch):
+    import subprocess
+
+    def broken_git(*args, **kwargs):
+        raise subprocess.CalledProcessError(
+            128, ["git", *args], stderr="fatal: 'main' is already used by worktree at '/x'\n")
+
+    monkeypatch.setattr(factory_run, "paused", lambda cfg: False)
+    monkeypatch.setattr(factory_run.git_ops, "is_clean", lambda: True)
+    monkeypatch.setattr(factory_run, "git", broken_git)
+
+    assert factory_run.main(["--once"]) == 1
+    s = server.summarize(only_run(state_dir))
+    assert s["status"] == "fail"
+    assert "already used by worktree" in s["msg"]
+    assert events.lock_holder() is None
