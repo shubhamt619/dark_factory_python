@@ -11,7 +11,7 @@ api_key_env = "OMLX_API_KEY"            # env var holding the API key
 # spec_model = ""
 # implementer_model = ""
 # reviewer_model = ""
-# Let the reviewer think before answering even when `thinking` is off. Measured on Qwen3.8-27B
+# Let the reviewer think before answering even when `thinking` is off. Measured on Qwen3.6-35B-A3B
 # with a planted id-reuse bug that passes every test: both settings flag it, but only with
 # thinking does the reviewer name the real cause (without it, it blamed the wrong function).
 # Cost: ~45s and ~3x tokens per review. Approvals of correct code are unchanged.
