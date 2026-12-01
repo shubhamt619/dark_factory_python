@@ -1,0 +1,14 @@
+# Factory settings. Environment variables override these (see factory/README.md).
+# To swap in another provider (e.g. Sonnet via an OpenAI-compatible endpoint),
+# change base_url, model and api_key_env.
+
+base_url = "http://localhost:8000/v1"   # local oMLX server
+model = "auto"                          # "auto" = first model from GET /v1/models
+api_key_env = "OMLX_API_KEY"            # env var holding the API key
+
+max_calls = 12          # LLM calls per run
+max_tokens = 200000     # total tokens per run
+max_attempts = 3        # implementer retries when tests fail
+
+base_branch = "main"
+test_command = "python -m pytest -q"
