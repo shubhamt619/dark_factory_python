@@ -8,7 +8,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 
-from factory import events, git_ops, specs
+from factory import events, git_ops, specs, verify
 from factory.config import REPO_ROOT, Config
 from factory.llm import LLM
 
@@ -59,6 +59,17 @@ One or two sentences.
 
 ## Acceptance criteria
 - 2 to 4 testable bullet points.
+
+## Scenarios
+
+### <short name of a user-visible situation>
+$ todo <command and arguments>
+> <text the output must contain>
+exit <expected exit code, only when it is not 0>
+
+Write 2 to 4 scenarios that a user would actually try, including at least one error case.
+Commands start with `todo` and run in a fresh empty folder, one after another, so set up the
+data each scenario needs with `todo add` first. Use `>! text` for text that must NOT appear.
 
 The change must be small (one feature, a few dozen lines) and must not duplicate an existing spec."""
 
@@ -175,6 +186,20 @@ def _with(original: str, latest: str) -> str:
     return f"{original}\n\nThen your next attempt failed:\n{latest}" if original else latest
 
 
+def verify_stage(spec: specs.Spec, meta: dict) -> tuple[bool, str]:
+    """Run the spec's end-to-end scenarios against the real CLI (see factory/verify.py)."""
+    scenarios = verify.parse(spec.text)
+    if not scenarios:
+        events.stage("verify", "skipped", **meta, reason="The spec has no ## Scenarios section.")
+        return True, ""
+    events.stage("verify", "running", **meta, count=len(scenarios))
+    results = [verify.run_scenario(s) for s in scenarios]
+    ok = all(r.ok for r in results)
+    events.stage("verify", "ok" if ok else "fail", **meta, scenarios=verify.as_dicts(results))
+    print(f"  scenarios: {sum(r.ok for r in results)}/{len(results)} passed")
+    return ok, "" if ok else verify.feedback(results)
+
+
 def implementer(
     llm: LLM, cfg: Config, spec: specs.Spec, feedback: str = "", review_round: int = 0
 ) -> ImplResult:
@@ -212,7 +237,12 @@ def implementer(
         events.stage("checks", "ok" if ok else "fail", **meta, output=output)
         print(f"  wrote {files}; tests {'passed' if ok else 'FAILED'}")
         if ok:
-            return ImplResult(True, attempt, sorted(touched), output)
+            ok, scenario_feedback = verify_stage(spec, meta)
+            if ok:
+                return ImplResult(True, attempt, sorted(touched), output)
+            output = scenario_feedback
+            feedback = _with(asked_for, scenario_feedback)
+            continue
         feedback = _with(asked_for, f"pytest output:\n{output}")
     return ImplResult(False, cfg.max_attempts, sorted(touched), output)
 

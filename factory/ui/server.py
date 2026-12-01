@@ -242,6 +242,13 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/state":
             return self._json(200, state())
+        if path.startswith("/api/runs/") and "/files/" in path:
+            run_id, _, name = path[len("/api/runs/"):].partition("/files/")
+            file = (events.RUNS_DIR / run_id / name).resolve()
+            ok = (run_id.replace("-", "").isdigit() and name.endswith(".png")
+                  and file.is_relative_to(events.RUNS_DIR.resolve()) and file.is_file())
+            return self._send(200, file.read_bytes(), "image/png") if ok else \
+                self._json(404, {"error": "not found"})
         if path.startswith("/api/runs/"):
             run_id = path.rsplit("/", 1)[-1]
             file = events.RUNS_DIR / f"{run_id}.jsonl"

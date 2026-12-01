@@ -28,6 +28,19 @@ One or two sentences.
 - 2 to 6 bullet points. Each must be checkable by a pytest test and use concrete inputs and
   outputs: command names, flags, messages, exit codes.
 
+## Scenarios
+
+### <short name of a user-visible situation>
+$ todo <command and arguments>
+> <text the output must contain>
+exit <expected exit code, only when it is not 0>
+
+Write 2 to 4 end-to-end scenarios a user would actually try, including at least one error
+case. They are run for real against the `todo` CLI in a fresh empty folder, one command after
+another, so set up the data each scenario needs with `todo add` first. Use `>! text` for text
+that must NOT appear. Keep the existing scenarios when revising a spec, and adjust them only if
+the change requires it.
+
 Keep it to one small feature. Do not write code. Do not contradict existing behaviour unless
 the user asks for that."""
 

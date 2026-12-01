@@ -57,6 +57,15 @@ def emit(type_: str, **data):
         pass
 
 
+def run_dir() -> Path | None:
+    """Folder for this run's files (e.g. evidence screenshots), next to its event log."""
+    if _path is None:
+        return None
+    folder = _path.with_suffix("")
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 def stage(node: str, status: str, **data):
     emit("stage", node=node, status=status, **data)
 
