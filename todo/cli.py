@@ -11,8 +11,6 @@ def main(argv=None):
     add.add_argument("text")
     done = sub.add_parser("done")
     done.add_argument("id", type=int)
-    delete = sub.add_parser("delete")
-    delete.add_argument("id", type=int)
     sub.add_parser("list")
     args = parser.parse_args(argv)
 
@@ -26,13 +24,6 @@ def main(argv=None):
             print(f"No item #{args.id}")
             return 1
         print(f"Completed #{args.id}")
-    elif args.cmd == "delete":
-        try:
-            todos.delete(args.id)
-        except KeyError:
-            print(f"No item #{args.id}")
-            return 1
-        print(f"Deleted #{args.id}")
     else:
         for item in todos.list():
             mark = "x" if item["done"] else " "
