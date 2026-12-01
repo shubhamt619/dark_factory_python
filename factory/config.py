@@ -1,4 +1,9 @@
-"""Factory configuration: defaults < factory/config.toml < environment variables."""
+"""Factory configuration:
+defaults < factory/config.toml < .factory/config.local.toml < environment variables.
+
+config.local.toml is gitignored (it lives in .factory/) and is what the dashboard's Settings
+page writes, so changing a setting never dirties the working tree.
+"""
 from __future__ import annotations
 
 import os
@@ -8,6 +13,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_FILE = REPO_ROOT / "factory" / "config.toml"
+LOCAL_CONFIG_FILE = REPO_ROOT / ".factory" / "config.local.toml"
 
 # env var -> config field
 ENV_MAP = {
@@ -90,8 +96,10 @@ def load_dotenv(path: Path = REPO_ROOT / ".env"):
 def load_config() -> Config:
     load_dotenv()
     cfg = Config()
-    if CONFIG_FILE.exists():
-        data = tomllib.loads(CONFIG_FILE.read_text())
+    for path in (CONFIG_FILE, LOCAL_CONFIG_FILE):
+        if not path.exists():
+            continue
+        data = tomllib.loads(path.read_text())
         for f in fields(cfg):
             if f.name in data:
                 val = data[f.name]

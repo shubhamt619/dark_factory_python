@@ -7,6 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%2317191e'/%3E%3Cpath d='M4 11V6l3 2V6l3 2V5h2v6z' fill='%23e7e9ee'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/app.css">
   <link rel="stylesheet" href="/specs.css">
+  <link rel="stylesheet" href="/views.css">
 </head>
 <body>
   <header class="topbar">
@@ -16,6 +17,11 @@
     </div>
     <span class="divider"></span>
     <div class="repo"><span id="repo">—</span><span class="chip mono" id="base-branch">main</span></div>
+    <nav class="view-tabs" id="view-tabs" aria-label="Views">
+      <button type="button" data-view="pipeline" class="active">Pipeline</button>
+      <button type="button" data-view="insights">Insights</button>
+      <button type="button" data-view="settings">Settings</button>
+    </nav>
     <div class="topbar-spacer"></div>
     <div class="factory-state" id="factory-state"><span class="dot"></span><span class="label">Idle</span></div>
     <button class="btn" id="pause-btn" type="button">
@@ -76,6 +82,8 @@
     </main>
 
     <aside class="inspector" id="inspector"></aside>
+    <section class="view" id="view-insights" hidden></section>
+    <section class="view" id="view-settings" hidden></section>
   </div>
 
   <dialog class="modal" id="spec-dialog" aria-labelledby="spec-dialog-title"></dialog>
@@ -83,5 +91,6 @@
   <div class="toasts" id="toasts"></div>
   <script src="/app.js"></script>
   <script src="/specs.js"></script>
+  <script src="/views.js"></script>
 </body>
 </html>
