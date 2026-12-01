@@ -6,6 +6,13 @@ base_url = "http://localhost:8000/v1"   # local oMLX server
 model = "auto"                          # "auto" = first model from GET /v1/models
 api_key_env = "OMLX_API_KEY"            # env var holding the API key
 
+# Optional per-role models (empty = use `model`). A different model for the reviewer than
+# for the implementer gives an independent second opinion. Every model must be served.
+# spec_model = ""
+# implementer_model = ""
+# reviewer_model = ""
+# reviewer_thinking = false             # let the reviewer think even when `thinking` is off
+
 stream = true           # live token progress while the model writes
 thinking = false        # skip Qwen-style hidden reasoning (faster)
 

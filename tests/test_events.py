@@ -124,7 +124,7 @@ def test_run_once_records_a_merged_run(state_dir, monkeypatch):
     monkeypatch.setattr(factory_run.git_ops, "run", lambda *a, **k: SimpleNamespace(
         stdout="https://github.com/o/r/pull/1\n", returncode=0, stderr=""))
     monkeypatch.setattr(factory_run, "LLM", lambda cfg, budget: SimpleNamespace(
-        model="test-model", resolve_model=lambda: "test-model"))
+        model="test-model", resolve_model=lambda: "test-model", model_for=lambda role: "test-model"))
     monkeypatch.setattr(factory_run.agents, "spec_agent", spec_agent)
     monkeypatch.setattr(factory_run.agents, "implementer", lambda *a, **k: SimpleNamespace(
         ok=True, attempts=1, files=["todo/core.py"], test_output=""))

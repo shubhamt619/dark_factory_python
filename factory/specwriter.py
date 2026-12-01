@@ -95,5 +95,5 @@ def draft_spec(llm: LLM, request: str, pinned: str | None = None) -> Draft:
               f"Request from the user:\n{request.strip()}\n")
     if pinned:
         prompt += f"\nThe user pinned this spec for revision: {pinned}\n"
-    reply = llm.chat(SYSTEM, prompt, label="spec writer", honor_pause=False)
+    reply = llm.chat(SYSTEM, prompt, label="spec writer", role="spec", honor_pause=False)
     return parse_reply(reply, pinned)

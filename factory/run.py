@@ -65,7 +65,7 @@ def review(llm: LLM, spec, base: str, round_: int, previous=None):
                  summary=result.summary, comments=result.comments,
                  notes=getattr(result, "notes", []))
     log(f"reviewer verdict: {result.verdict}")
-    print(result.markdown(llm.model))
+    print(result.markdown(llm.model_for("reviewer")))
     return result
 
 
@@ -145,8 +145,11 @@ def run_once(push: bool = True, spec_file: str | None = None) -> int:
     budget = Budget(cfg.max_calls, cfg.max_tokens)
     llm = LLM(cfg, budget)
     model = llm.resolve_model()
-    events.emit("model", model=model)
+    roles = {r: llm.model_for(r) for r in ("spec", "implementer", "reviewer")}
+    events.emit("model", model=model, roles=roles)
     log(f"server {cfg.base_url} is up; model {model}")
+    if len(set(roles.values())) > 1:
+        log("models per role: " + ", ".join(f"{r}={m}" for r, m in roles.items()))
 
     spec = agents.spec_agent(llm, spec_file)
     log(f"spec: {spec.path.name} ({spec.title})")
@@ -222,7 +225,8 @@ def run_once(push: bool = True, spec_file: str | None = None) -> int:
                              branch, "--title", spec.title, "--body", body).stdout.strip()
             log(f"opened PR {pr}")
             events.stage("pr", "ok", url=pr, branch=branch, title=spec.title)
-            git_ops.run("gh", "pr", "comment", pr, "--body", verdict.markdown(model), check=False)
+            comment = verdict.markdown(llm.model_for("reviewer"))
+            git_ops.run("gh", "pr", "comment", pr, "--body", comment, check=False)
             maybe_merge(cfg, pr, verdict.verdict)
         else:
             url = git_ops.remote_compare_url(branch, cfg.base_branch)

@@ -176,7 +176,7 @@ def test_draft_spec_sends_context_and_never_honours_the_pause(spec_dir, monkeypa
     seen = {}
 
     class FakeLLM:
-        def chat(self, system, user, label="llm", honor_pause=True):
+        def chat(self, system, user, label="llm", honor_pause=True, role=None):
             seen.update(system=system, user=user, honor_pause=honor_pause)
             return "ACTION: new\n" + GOOD
 
