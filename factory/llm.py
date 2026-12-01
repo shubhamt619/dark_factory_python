@@ -114,7 +114,7 @@ class LLM:
         )
         parts: list[str] = []
         usage: dict = {}
-        chunks = thinking = 0
+        chars = thinking_chars = 0  # servers batch several tokens per chunk; estimate from text
         start = last = time.monotonic()
         try:
             with urllib.request.urlopen(req, timeout=self.cfg.request_timeout) as resp:
@@ -131,13 +131,14 @@ class LLM:
                         delta = choice.get("delta") or {}
                         if delta.get("content"):
                             parts.append(delta["content"])
-                            chunks += 1
-                        if delta.get("reasoning_content") or delta.get("reasoning"):
-                            thinking += 1
+                            chars += len(delta["content"])
+                        reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+                        if reasoning:
+                            thinking_chars += len(reasoning)
                     now = time.monotonic()
                     if now - last >= 1:
                         last = now
-                        self._progress(label, chunks, thinking, now - start)
+                        self._progress(label, chars // 4, thinking_chars // 4, now - start)
         except urllib.error.HTTPError as e:
             detail = e.read().decode(errors="replace")[:500]
             raise RuntimeError(f"POST /chat/completions -> HTTP {e.code}: {detail}") from None
@@ -145,13 +146,13 @@ class LLM:
             raise RuntimeError(f"cannot reach {self.base_url}: {e.reason}") from None
         except TimeoutError:
             raise RuntimeError(f"no data from model for {self.cfg.request_timeout}s") from None
-        self._progress(label, chunks, thinking, time.monotonic() - start)
+        self._progress(label, chars // 4, thinking_chars // 4, time.monotonic() - start)
         sys.stderr.write("\n")
         return "".join(parts), usage
 
     @staticmethod
-    def _progress(label: str, chunks: int, thinking: int, secs: float):
-        rate = chunks / secs if secs else 0
-        extra = f", {thinking} thinking" if thinking else ""
-        sys.stderr.write(f"\r    {label}: ~{chunks} tokens{extra}, {secs:.0f}s ({rate:.1f} tok/s)  ")
+    def _progress(label: str, tokens: int, thinking: int, secs: float):
+        rate = (tokens + thinking) / secs if secs else 0
+        extra = f", ~{thinking} thinking" if thinking else ""
+        sys.stderr.write(f"\r    {label}: ~{tokens} tokens{extra}, {secs:.0f}s ({rate:.1f} tok/s)  ")
         sys.stderr.flush()
