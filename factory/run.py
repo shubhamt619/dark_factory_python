@@ -45,27 +45,36 @@ def run_once(push: bool = True) -> int:
 
     spec = agents.spec_agent(llm)
     log(f"spec: {spec.path.name} ({spec.title})")
-    if git_ops.branch_exists(spec.branch):
+    if git_ops.has_gh():
+        pending = git_ops.open_pr_for(spec.branch)
+        if pending:
+            log(f"spec already has an open PR ({pending}); nothing to do")
+            return 0
+        # Branches from merged/closed/reverted attempts don't block a new attempt.
+        branch = git_ops.free_branch_name(spec.branch)
+    elif git_ops.branch_exists(spec.branch):
         log(f"branch {spec.branch} already exists (PR pending?); nothing to do")
         return 0
+    else:
+        branch = spec.branch
 
-    git("checkout", "-b", spec.branch)
+    git("checkout", "-b", branch)
     try:
         result = agents.implementer(llm, cfg, spec)
     except BaseException:
-        discard_branch(cfg.base_branch, spec.branch)
+        discard_branch(cfg.base_branch, branch)
         raise
     if not result.ok:
         log(f"implementer failed after {result.attempts} attempts; discarding branch")
         print(result.test_output[-2000:])
-        discard_branch(cfg.base_branch, spec.branch)
+        discard_branch(cfg.base_branch, branch)
         return 1
 
     spec.mark_done()
     git("add", "--", "todo", "tests", "specs")
     git("commit", "-m", f"{spec.title} (spec {spec.number:04d})\n\nImplemented by the factory "
         f"agent loop using {model} in {result.attempts} attempt(s).")
-    log(f"committed on {spec.branch}: {', '.join(result.files)}")
+    log(f"committed on {branch}: {', '.join(result.files)}")
 
     review = agents.reviewer(llm, spec, git_ops.diff(cfg.base_branch))
     log(f"reviewer verdict: {review.verdict}")
@@ -92,19 +101,19 @@ def run_once(push: bool = True) -> int:
         print(review.markdown(model))
 
     if not push:
-        log(f"--no-push: leaving branch {spec.branch} local")
+        log(f"--no-push: leaving branch {branch} local")
     else:
-        git("push", "-u", "origin", spec.branch)
+        git("push", "-u", "origin", branch)
         body = (f"Implements `{spec.path.name}`.\n\nFiles: {', '.join(result.files)}\n\n"
                 f"Tests passed after {result.attempts} attempt(s). Budget used: {budget}.")
         if git_ops.has_gh():
             pr = git_ops.run("gh", "pr", "create", "--base", cfg.base_branch, "--head",
-                             spec.branch, "--title", spec.title, "--body", body).stdout.strip()
+                             branch, "--title", spec.title, "--body", body).stdout.strip()
             log(f"opened PR {pr}")
             git_ops.run("gh", "pr", "comment", pr, "--body", review.markdown(model), check=False)
         else:
             log("gh not available/authenticated; open the PR here: "
-                + git_ops.remote_compare_url(spec.branch, cfg.base_branch))
+                + git_ops.remote_compare_url(branch, cfg.base_branch))
 
     git("checkout", cfg.base_branch)
     log(f"done. budget used: {budget}")
