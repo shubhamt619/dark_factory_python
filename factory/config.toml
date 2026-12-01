@@ -12,6 +12,7 @@ thinking = false        # skip Qwen-style hidden reasoning (faster)
 max_calls = 12          # LLM calls per run
 max_tokens = 200000     # total tokens per run
 max_attempts = 3        # implementer retries when tests fail
+review_rounds = 1       # implementer revisions after the reviewer requests changes
 
 base_branch = "main"
 test_command = "python -m pytest -q"

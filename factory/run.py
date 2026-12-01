@@ -71,6 +71,26 @@ def run_once(push: bool = True) -> int:
     log(f"reviewer verdict: {review.verdict}")
     print(review.markdown(model))
 
+    # Give the implementer a chance to address the review before anything is pushed.
+    for round_ in range(1, cfg.review_rounds + 1):
+        if review.verdict == "approve":
+            break
+        log(f"addressing review (round {round_}/{cfg.review_rounds})")
+        fix = agents.implementer(llm, cfg, spec, feedback=review.feedback())
+        if not fix.ok:
+            log("fix attempt did not pass tests; keeping the previous commit")
+            git("reset", "--hard")
+            git("clean", "-fd", "--", "todo", "tests", "specs")
+            break
+        git("add", "--", "todo", "tests", "specs")
+        if git_ops.is_clean():
+            break
+        git("commit", "-m", f"Address review feedback (spec {spec.number:04d}, round {round_})")
+        result.files = sorted(set(result.files) | set(fix.files))
+        review = agents.reviewer(llm, spec, git_ops.diff(cfg.base_branch))
+        log(f"reviewer verdict: {review.verdict}")
+        print(review.markdown(model))
+
     if not push:
         log(f"--no-push: leaving branch {spec.branch} local")
     else:
