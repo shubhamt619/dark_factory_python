@@ -97,6 +97,10 @@ def parse_reply(reply: str, pinned: str | None) -> Draft:
         action, target = "new", None
     text = validate(body)
     title = text.splitlines()[0].lstrip("# ").strip()
+    if action == "new":
+        dup = specs.find_duplicate(text)
+        if dup:  # the app already has this: show it as a revision, never as a second copy
+            action, target = "update", dup.path.name
     previous = existing[target].text if action == "update" else None
     return Draft(action, target, title, text, previous)
 

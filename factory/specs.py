@@ -63,3 +63,35 @@ def next_number(taken: tuple[int, ...] | list[int] = ()) -> int:
 def slugify(title: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
     return slug[:40].strip("-") or "change"
+
+
+_STOP = {"a", "an", "the", "of", "to", "for", "and", "or", "in", "on", "with", "command", "commands",
+         "flag", "option", "todo", "item", "items", "list", "add", "support"}
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in _STOP}
+
+
+def _jaccard(a: set[str], b: set[str]) -> float:
+    return len(a & b) / len(a | b) if a and b else 0.0
+
+
+def _goal(text: str) -> str:
+    m = re.search(r"^## Goal\s*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    return m.group(1) if m else ""
+
+
+def find_duplicate(text: str, ignore: str | None = None) -> Spec | None:
+    """An existing spec that asks for the same thing as `text` (same title words, or similar
+    title and goal), so the factory does not build a feature twice."""
+    title = text.splitlines()[0].lstrip("# ") if text else ""
+    t_words, g_words = _words(title), _words(_goal(text))
+    for other in all_specs():
+        if other.path.name == ignore:
+            continue
+        t = _jaccard(t_words, _words(other.title))
+        g = _jaccard(g_words, _words(_goal(other.text)))
+        if t >= 0.75 or (t >= 0.5 and g >= 0.6):
+            return other
+    return None

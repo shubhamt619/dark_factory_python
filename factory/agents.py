@@ -83,6 +83,10 @@ def in_flight_note() -> str:
             + "\n".join(f"- #{p['number']} {p['title']} ({p['branch']})" for p in prs))
 
 
+class NoNewSpec(Exception):
+    """The spec writer only came up with things the app already does."""
+
+
 def spec_agent(llm: LLM, name: str | None = None) -> specs.Spec:
     """Return the spec named `name`, else the lowest-numbered todo spec, drafting a new one
     if none is left."""
@@ -98,15 +102,22 @@ def spec_agent(llm: LLM, name: str | None = None) -> specs.Spec:
         _spec_event(spec, drafted=False)
         return spec
     existing = "\n\n".join(s.text for s in specs.all_specs()) + in_flight_note()
-    text = llm.chat(
-        SPEC_SYSTEM,
-        f"Current code:\n\n{repo_snapshot()}\n\nExisting specs:\n\n{existing}\n\n"
-        "Write the next spec.",
-        label="spec agent", role="spec",
-    )
-    text = re.sub(r"^```\w*\n|```\s*$", "", text.strip(), flags=re.MULTILINE).strip() + "\n"
-    if not specs.STATUS_RE.search(text):
-        raise RuntimeError(f"drafted spec has no Status line:\n{text}")
+    prompt = (f"Current code:\n\n{repo_snapshot()}\n\nExisting specs:\n\n{existing}\n\n"
+              "Write the next spec.")
+    for attempt in (1, 2):
+        text = llm.chat(SPEC_SYSTEM, prompt, label="spec agent", role="spec")
+        text = re.sub(r"^```\w*\n|```\s*$", "", text.strip(), flags=re.MULTILINE).strip() + "\n"
+        if not specs.STATUS_RE.search(text):
+            raise RuntimeError(f"drafted spec has no Status line:\n{text}")
+        dup = specs.find_duplicate(text)
+        if dup is None:
+            break
+        events.log(f"drafted spec duplicates {dup.path.name}; asking for a different one")
+        if attempt == 2:
+            raise NoNewSpec(f"The spec writer keeps proposing {dup.title!r}, which {dup.path.name} "
+                            "already covers. Add a spec by hand with New spec.")
+        prompt += (f"\n\nYour draft '{text.splitlines()[0].lstrip('# ').strip()}' repeats the existing "
+                   f"spec {dup.path.name}. Write a DIFFERENT feature that no existing spec covers.")
     title = text.splitlines()[0].lstrip("# ").strip()
     number = specs.next_number(git_ops.claimed_spec_numbers())
     path = specs.SPECS_DIR / f"{number:04d}-{specs.slugify(title)}.md"
