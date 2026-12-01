@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from todo.core import TodoList
@@ -65,6 +67,13 @@ def test_ids_not_reused_across_reload(tmp_path):
     todos.add("a")
     todos.add("b")
     todos.delete(2)
-    # Reload from disk and add again; id must still be 3.
     new = TodoList(path).add("c")
     assert new["id"] == 3
+
+
+def test_legacy_bare_list_no_id_collision(tmp_path):
+    path = tmp_path / "t.json"
+    path.write_text(json.dumps([{"id": 1, "text": "old", "done": False}]))
+    todos = TodoList(path)
+    new = todos.add("new")
+    assert new["id"] == 2
