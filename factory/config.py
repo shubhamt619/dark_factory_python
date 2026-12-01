@@ -17,6 +17,7 @@ ENV_MAP = {
     "FACTORY_MAX_CALLS": "max_calls",
     "FACTORY_MAX_TOKENS": "max_tokens",
     "FACTORY_MAX_ATTEMPTS": "max_attempts",
+    "FACTORY_REVIEW_ROUNDS": "review_rounds",
     "FACTORY_BASE_BRANCH": "base_branch",
     "FACTORY_TEST_COMMAND": "test_command",
     "FACTORY_STREAM": "stream",
@@ -45,6 +46,8 @@ class Config:
     max_tokens: int = 200_000
     # Implementer retries when tests fail.
     max_attempts: int = 3
+    # Times the implementer may revise after the reviewer requests changes.
+    review_rounds: int = 1
     base_branch: str = "main"
     test_command: str = "python -m pytest -q"
     # Files the implementer may write (path prefixes).

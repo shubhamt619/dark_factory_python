@@ -112,16 +112,16 @@ def apply_files(reply: str, cfg: Config) -> list[str]:
     return written
 
 
-def implementer(llm: LLM, cfg: Config, spec: specs.Spec) -> ImplResult:
+def implementer(llm: LLM, cfg: Config, spec: specs.Spec, feedback: str = "") -> ImplResult:
+    """Write code + tests until pytest passes. `feedback` seeds the first attempt (e.g. a review)."""
     system = IMPL_SYSTEM.format(writable=", ".join(cfg.writable_paths))
-    feedback = ""
     touched: set[str] = set()
     output = ""
     for attempt in range(1, cfg.max_attempts + 1):
         print(f"  implementer attempt {attempt}/{cfg.max_attempts}")
         prompt = f"Spec ({spec.path.name}):\n\n{spec.text}\n\nCurrent code:\n\n{repo_snapshot()}"
         if feedback:
-            prompt += f"\n\nYour previous attempt failed. Fix it.\n{feedback}"
+            prompt += f"\n\nYour previous attempt was rejected. Fix it.\n{feedback}"
         reply = llm.chat(system, prompt, label="implementer")
         files = apply_files(reply, cfg)
         touched.update(files)
@@ -139,10 +139,24 @@ def implementer(llm: LLM, cfg: Config, spec: specs.Spec) -> ImplResult:
 
 # --------------------------------------------------------------------------- reviewer
 
-REVIEW_SYSTEM = """You are a strict code reviewer. Check the diff against the spec:
-correctness, every acceptance criterion implemented AND tested, no unrelated changes.
+REVIEW_SYSTEM = """You are a strict, skeptical code reviewer. Your job is to find bugs the
+author missed, not to confirm the code matches the spec's wording.
+
+Work through each acceptance criterion in turn:
+1. Is it implemented correctly in ALL cases, not just the obvious one? Think about edge cases
+   concretely: empty list, first item, LAST/newest item, unknown ids, repeated calls, state
+   after reloading from disk. Trace the code by hand for at least one edge case per criterion.
+2. Is there a test that would FAIL if that edge case were broken? A test that only covers the
+   easy path does not count.
+
+Request changes if any criterion is wrong in some case, or if an edge case that matters is
+untested. Also request changes for unrelated edits. Approve only if you could not find a
+failing case.
+
 Reply with ONLY a JSON object:
-{"verdict": "approve" | "request_changes", "summary": "one paragraph", "comments": ["..."]}"""
+{"verdict": "approve" | "request_changes",
+ "summary": "one paragraph",
+ "comments": ["each problem: the input/sequence that breaks it and what to change"]}"""
 
 
 @dataclass
@@ -150,6 +164,10 @@ class Review:
     verdict: str
     summary: str
     comments: list[str]
+
+    def feedback(self) -> str:
+        return "Code review requested changes:\n" + self.summary + "\n" + "\n".join(
+            f"- {c}" for c in self.comments)
 
     def markdown(self, model: str) -> str:
         lines = [f"**Factory reviewer ({model}): {self.verdict.upper()}**", "", self.summary]
