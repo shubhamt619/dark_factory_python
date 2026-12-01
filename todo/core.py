@@ -42,6 +42,14 @@ class TodoList:
                 return item
         raise KeyError(item_id)
 
+    def uncomplete(self, item_id):
+        for item in self.items:
+            if item["id"] == item_id:
+                item["done"] = False
+                self._save()
+                return item
+        raise KeyError(item_id)
+
     def set_priority(self, item_id):
         for item in self.items:
             if item["id"] == item_id:

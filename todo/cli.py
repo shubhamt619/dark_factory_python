@@ -11,6 +11,8 @@ def main(argv=None):
     add.add_argument("text")
     done = sub.add_parser("done")
     done.add_argument("id", type=int)
+    undo = sub.add_parser("undo")
+    undo.add_argument("id", type=int)
     delete = sub.add_parser("delete")
     delete.add_argument("id", type=int)
     priority = sub.add_parser("priority")
@@ -33,6 +35,13 @@ def main(argv=None):
             print(f"No item #{args.id}")
             return 1
         print(f"Completed #{args.id}")
+    elif args.cmd == "undo":
+        try:
+            todos.uncomplete(args.id)
+        except KeyError:
+            print(f"No item #{args.id}")
+            return 1
+        print(f"Uncompleted #{args.id}")
     elif args.cmd == "delete":
         try:
             todos.delete(args.id)

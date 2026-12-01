@@ -100,3 +100,47 @@ def test_set_priority_persists(tmp_path):
     todos.set_priority(1)
     reloaded = TodoList(path)
     assert reloaded.list()[0].get("priority") is True
+
+
+def test_uncomplete_sets_done_false(tmp_path):
+    todos = TodoList(tmp_path / "t.json")
+    todos.add("a")
+    todos.complete(1)
+    result = todos.uncomplete(1)
+    assert result["done"] is False
+
+
+def test_uncomplete_missing_raises(tmp_path):
+    todos = TodoList(tmp_path / "t.json")
+    todos.add("a")
+    with pytest.raises(KeyError):
+        todos.uncomplete(99)
+
+
+def test_uncomplete_persists(tmp_path):
+    path = tmp_path / "t.json"
+    todos = TodoList(path)
+    todos.add("a")
+    todos.complete(1)
+    todos.uncomplete(1)
+    reloaded = TodoList(path)
+    assert reloaded.list()[0]["done"] is False
+
+
+def test_uncomplete_preserves_priority(tmp_path):
+    path = tmp_path / "t.json"
+    todos = TodoList(path)
+    todos.add("a")
+    todos.complete(1)
+    todos.set_priority(1)
+    todos.uncomplete(1)
+    reloaded = TodoList(path)
+    assert reloaded.list()[0].get("priority") is True
+
+
+def test_uncomplete_preserves_id(tmp_path):
+    todos = TodoList(tmp_path / "t.json")
+    todos.add("a")
+    todos.complete(1)
+    result = todos.uncomplete(1)
+    assert result["id"] == 1
