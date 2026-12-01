@@ -98,5 +98,6 @@ class TodoList:
     def clear(self):
         count = len(self.items)
         self.items = []
+        self._next_id = 1
         self._save()
         return count
