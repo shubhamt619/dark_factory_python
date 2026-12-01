@@ -1,0 +1,35 @@
+import argparse
+
+from todo.core import TodoList
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="todo")
+    parser.add_argument("--file", default="todos.json")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    add = sub.add_parser("add")
+    add.add_argument("text")
+    done = sub.add_parser("done")
+    done.add_argument("id", type=int)
+    sub.add_parser("list")
+    args = parser.parse_args(argv)
+
+    todos = TodoList(args.file)
+    if args.cmd == "add":
+        print(f"Added #{todos.add(args.text)['id']}")
+    elif args.cmd == "done":
+        try:
+            todos.complete(args.id)
+        except KeyError:
+            print(f"No item #{args.id}")
+            return 1
+        print(f"Completed #{args.id}")
+    else:
+        for item in todos.list():
+            mark = "x" if item["done"] else " "
+            print(f"[{mark}] {item['id']}. {item['text']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
