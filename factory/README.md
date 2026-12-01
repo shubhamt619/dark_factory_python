@@ -27,6 +27,21 @@ python -m factory.run --once --no-push   # same, but keep the branch local
 The loop refuses to run on a dirty working tree. It starts from `base_branch` and returns
 there when it finishes.
 
+## Dashboard
+
+```
+python -m factory.ui           # http://localhost:8787
+python -m factory.ui --demo    # preview with simulated runs, no model needed
+```
+
+Every run appends events to `.factory/events.jsonl` (gitignored, override with
+`FACTORY_EVENTS_FILE`). The dashboard reads that file and shows each run as a flow: spec,
+implement, checks, review, pull request, CI, merge. Click a node to filter the activity log
+to that stage. The Pause button creates or removes the `.factory-paused` kill switch.
+
+The server is stdlib only, listens on 127.0.0.1, and rejects requests whose Host or Origin
+is not local. The code is in `factory/ui/` (no build step, no CDN).
+
 ## Configuration
 
 Settings come from the defaults in `config.py`, then `factory/config.toml`, then env vars:

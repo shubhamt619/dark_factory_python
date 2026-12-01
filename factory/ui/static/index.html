@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dark Factory</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2314171b'/%3E%3Cpath d='M6 17V9l4 3V9l4 3V7h4v10z' fill='%235b9cf6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect width="24" height="24" rx="6" class="brand-bg"/><path d="M6 17V9l4 3V9l4 3V7h4v10z" class="brand-mark"/></svg>
+    <span class="brand-name">Dark Factory</span>
+  </div>
+  <span class="sep"></span>
+  <span class="repo" id="repo"></span>
+  <span class="grow"></span>
+  <span class="chip" id="model-chip" title="Model"></span>
+  <span class="status-pill" id="factory-status"></span>
+  <button class="btn" id="pause-btn" type="button"></button>
+</header>
+<div class="banner" id="banner" hidden>The factory is paused. Runs that start will exit immediately, and nothing will be merged.</div>
+<div class="shell">
+  <aside class="rail" aria-label="Runs">
+    <div class="rail-head"><h2>Runs</h2><span class="count" id="run-count"></span></div>
+    <ul class="run-list" id="run-list"></ul>
+  </aside>
+  <main class="main" id="main"></main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
