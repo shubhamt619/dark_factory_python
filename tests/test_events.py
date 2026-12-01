@@ -1,67 +1,118 @@
 import json
+import os
 from types import SimpleNamespace
 
 import pytest
 
 from factory import events
 from factory import run as factory_run
+from factory.ui import server
 
 
 @pytest.fixture
-def log_file(tmp_path, monkeypatch):
-    path = tmp_path / "events.jsonl"
-    monkeypatch.setenv("FACTORY_EVENTS_FILE", str(path))
+def state_dir(tmp_path, monkeypatch):
+    """Point the event log and run lock at a temp dir."""
+    monkeypatch.setattr(events, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(events, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(events, "LOCK_FILE", tmp_path / "run.lock")
+    server._summary_cache.clear()
+    yield tmp_path
+    events._path = None
+
+
+def only_run(state_dir):
+    [path] = sorted((state_dir / "runs").glob("*.jsonl"))
     return path
 
 
-def test_stage_lifecycle_and_review_summary(log_file):
-    events.begin_run(model="m")
+def test_run_summary(state_dir):
+    events.start_run(base_url="u", base_branch="main", budget={"max_calls": 3, "max_tokens": 9})
+    events.emit("model", model="m")
     events.stage("spec", "running")
-    events.stage("spec", "ok", detail="Delete command")
-    events.stage("checks", "running")
-    events.stage("checks", "fail", detail="pytest")
-    events.stage("checks", "running")
-    events.stage("checks", "ok")
-    events.stage("review", "fail", verdict="request_changes", summary="s", comments=["c"])
+    events.stage("spec", "ok", number=1, title="Delete command", text="# Delete command")
+    events.emit("branch", branch="factory/0001-delete-command")
+    events.emit("budget", calls=2, tokens=500, max_calls=3, max_tokens=9)
+    events.stage("review", "warn", verdict="request_changes", summary="s", comments=["c"])
     events.stage("review", "ok", verdict="approve", summary="s2", comments=[])
+    events.stage("pr", "ok", url="https://github.com/o/r/pull/7")
+    events.stage("merge", "ok")
     events.log("hello")
-    events.end_run("done")
+    events.end_run("ok", "Review: approve")
 
-    [run] = events.summarize(events.read_events())
-    assert run["status"] == "done"
-    assert run["stages"]["spec"]["detail"] == "Delete command"
-    assert run["stages"]["checks"]["runs"] == 2
-    assert run["verdict"] == "approve" and run["revisions"] == 1
-    assert [entry["msg"] for entry in run["log"]] == ["hello"]
+    s = server.summarize(only_run(state_dir))
+    assert s["status"] == "ok"
+    assert s["spec"] == {"number": 1, "title": "Delete command"}
+    assert s["branch"] == "factory/0001-delete-command"
+    assert s["model"] == "m"
+    assert (s["calls"], s["tokens"]) == (2, 500)
+    assert s["verdict"] == "approve"
+    assert s["pr"] == "https://github.com/o/r/pull/7"
+    assert s["merged"] is True
+    json.dumps(s)  # served to the UI as JSON
 
 
-def test_unfinished_run_with_dead_pid_is_interrupted(log_file):
-    events.begin_run()
+def test_unfinished_run_without_live_lock_is_interrupted(state_dir):
+    events.start_run()
     events.stage("implement", "running")
-    [run] = events.summarize(events.read_events(), alive=lambda pid: False)
-    assert run["status"] == "interrupted"
-    assert run["stages"]["implement"]["status"] == "fail"
-    [live] = events.summarize(events.read_events(), alive=lambda pid: True)
-    assert live["status"] == "running"
+    events._path = None  # the process "died" without run_end
+    assert server.summarize(only_run(state_dir))["status"] == "interrupted"
 
 
-def test_reader_skips_garbage_and_missing_file(log_file):
-    assert events.read_events() == []
-    log_file.write_text('not json\n{"run": "a", "t": 1, "type": "run_start"}\n[1]\n')
-    assert [e["run"] for e in events.read_events()] == ["a"]
+def test_unfinished_run_holding_the_lock_is_running(state_dir):
+    assert events.acquire_lock() is None
+    events.start_run()
+    events.stage("implement", "running")
+    assert server.summarize(only_run(state_dir))["status"] == "running"
+    events.release_lock()
 
 
-def test_emit_never_raises_when_unwritable(tmp_path, monkeypatch):
-    monkeypatch.setenv("FACTORY_EVENTS_FILE", str(tmp_path))  # a directory, not a file
-    events.begin_run()
+def test_reader_skips_garbage(state_dir):
+    path = state_dir / "x.jsonl"
+    path.write_text('not json\n{"ts": 1, "type": "log", "msg": "ok"}\n\n')
+    assert [e["msg"] for e in server.read_events(path)] == ["ok"]
+    assert server.read_events(state_dir / "missing.jsonl") == []
+
+
+def test_emit_never_raises_when_unwritable(state_dir, monkeypatch):
+    events.start_run()
+    monkeypatch.setattr(events, "_path", state_dir)  # a directory, not a file
     events.log("still fine")
 
 
-def test_run_once_records_a_merged_run(log_file, monkeypatch):
+def test_progress_events_are_throttled(state_dir):
+    events.start_run()
+    for i in range(50):
+        events.llm_progress("implementer", i, 1.0)
+    events.llm_progress("implementer", 99, 2.0, done=True)
+    llm = [e for e in server.read_events(only_run(state_dir)) if e["type"] == "llm"]
+    assert len(llm) <= 3
+    assert llm[-1]["node"] == "implement" and llm[-1]["done"] is True
+
+
+def test_run_lock(state_dir):
+    assert events.acquire_lock() is None
+    assert events.lock_holder() == os.getpid()
+    assert events.acquire_lock() is None  # re-entrant for the same process (self-update)
+    events.release_lock()
+    assert events.lock_holder() is None
+
+    (state_dir / "run.lock").write_text("1")  # pid 1 is always alive
+    assert events.acquire_lock() == 1
+    (state_dir / "run.lock").write_text("999999999")  # stale: no such process
+    assert events.acquire_lock() is None
+    events.release_lock()
+
+
+def test_run_once_records_a_merged_run(state_dir, monkeypatch):
     spec = SimpleNamespace(path=SimpleNamespace(name="0001-x.md"), number=1, title="X",
                            branch="factory/0001-x", mark_done=lambda: None)
     review = SimpleNamespace(verdict="approve", summary="ok", comments=[],
                              markdown=lambda model: "md", feedback=lambda: "")
+
+    def spec_agent(llm):
+        events.stage("spec", "ok", number=1, title="X")
+        return spec
+
     monkeypatch.setattr(factory_run, "git", lambda *a, **k: "")
     monkeypatch.setattr(factory_run.git_ops, "is_clean", lambda: True)
     monkeypatch.setattr(factory_run.git_ops, "has_gh", lambda: True)
@@ -72,18 +123,23 @@ def test_run_once_records_a_merged_run(log_file, monkeypatch):
     monkeypatch.setattr(factory_run.git_ops, "run", lambda *a, **k: SimpleNamespace(
         stdout="https://github.com/o/r/pull/1\n", returncode=0, stderr=""))
     monkeypatch.setattr(factory_run, "LLM", lambda cfg, budget: SimpleNamespace(
-        resolve_model=lambda: "test-model"))
-    monkeypatch.setattr(factory_run.agents, "spec_agent", lambda llm: spec)
+        model="test-model", resolve_model=lambda: "test-model"))
+    monkeypatch.setattr(factory_run.agents, "spec_agent", spec_agent)
     monkeypatch.setattr(factory_run.agents, "implementer", lambda *a, **k: SimpleNamespace(
         ok=True, attempts=1, files=["todo/core.py"], test_output=""))
     monkeypatch.setattr(factory_run.agents, "reviewer", lambda *a, **k: review)
+    monkeypatch.setattr(factory_run, "paused", lambda cfg: False)
 
-    assert factory_run.run_once() == 0
+    assert factory_run.main(["--once"]) == 0
 
-    [run] = events.summarize(events.read_events(), alive=lambda pid: False)
-    assert run["status"] == "merged"
-    assert run["pr"] == "https://github.com/o/r/pull/1"
-    assert run["spec"]["title"] == "X"
-    assert {name: st["status"] for name, st in run["stages"].items() if name != "checks"} == {
-        "spec": "ok", "implement": "ok", "review": "ok", "pr": "ok", "ci": "ok", "merge": "ok"}
-    json.dumps(run)  # the dashboard serves this as JSON
+    path = only_run(state_dir)
+    s = server.summarize(path)
+    assert s["status"] == "ok" and s["merged"] is True
+    assert s["pr"] == "https://github.com/o/r/pull/1"
+    assert s["spec"]["title"] == "X"
+    stages = {}
+    for e in server.read_events(path):
+        if e["type"] == "stage":
+            stages[e["node"]] = e["status"]
+    assert stages == {"spec": "ok", "review": "ok", "pr": "ok", "ci": "ok", "merge": "ok"}
+    assert events.lock_holder() is None  # released at the end of the run

@@ -27,21 +27,6 @@ python -m factory.run --once --no-push   # same, but keep the branch local
 The loop refuses to run on a dirty working tree. It starts from `base_branch` and returns
 there when it finishes.
 
-## Dashboard
-
-```
-python -m factory.ui           # http://localhost:8787
-python -m factory.ui --demo    # preview with simulated runs, no model needed
-```
-
-Every run appends events to `.factory/events.jsonl` (gitignored, override with
-`FACTORY_EVENTS_FILE`). The dashboard reads that file and shows each run as a flow: spec,
-implement, checks, review, pull request, CI, merge. Click a node to filter the activity log
-to that stage. The Pause button creates or removes the `.factory-paused` kill switch.
-
-The server is stdlib only, listens on 127.0.0.1, and rejects requests whose Host or Origin
-is not local. The code is in `factory/ui/` (no build step, no CDN).
-
 ## Configuration
 
 Settings come from the defaults in `config.py`, then `factory/config.toml`, then env vars:
@@ -69,4 +54,32 @@ OpenAI-compatible endpoint), change `base_url`, `model` and `api_key_env`.
 - **Budget**: a run stops with exit code 3 when it reaches `max_calls` or `max_tokens`.
   Uncommitted work on the branch is discarded.
 
-Exit codes: 0 ok or nothing to do, 1 error or implementation failed, 2 dirty tree, 3 stopped.
+Exit codes: 0 ok or nothing to do, 1 error or implementation failed, 2 dirty tree, 3 stopped,
+4 another run holds the lock.
+
+## Web UI
+
+```
+python -m factory.ui            # http://127.0.0.1:8787
+python -m factory.ui --open     # and open it in the browser
+```
+
+A live view of the factory. Each run is drawn as a flow: spec, implement, quality gate and
+review on the Build row; pull request, CI and merge on the Ship row. The two feedback loops
+(retry on failing checks, changes requested by the reviewer) are drawn as arcs and light up
+when they are used. Click a step to see its details: the spec text, each implementer
+attempt with the files it wrote, the gate output, the reviewer's verdict and comments, and the
+PR. The header shows the model, branch and budget use, and the Activity panel shows the run
+log. The sidebar lists past runs and the spec queue.
+
+From the UI you can start a run (**Run once**) and flip the kill switch (**Pause** /
+**Resume**). Links like `?run=<id>&node=review` open a specific run and step.
+
+How it works: every run appends events to `.factory/runs/<run_id>.jsonl` (see
+`factory/events.py`), and the UI polls them once a second. The server uses only the
+standard library, listens on 127.0.0.1 only, and rejects cross-site requests to its actions.
+
+Only one run can work in a checkout at a time: a run takes `.factory/run.lock`, and a second
+run refuses to start while the first is alive. If a run's `git pull` brings in new factory
+code, the run restarts itself so it uses that code.
+

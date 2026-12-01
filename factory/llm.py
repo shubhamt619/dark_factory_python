@@ -8,6 +8,7 @@ import time
 import urllib.error
 import urllib.request
 
+from factory import events
 from factory.config import Config, paused
 
 
@@ -100,6 +101,8 @@ class LLM:
             usage = resp.get("usage") or {}
         tokens = usage.get("total_tokens") or (len(system) + len(user) + len(text)) // 4
         self.budget.record(tokens)
+        events.emit("budget", calls=self.budget.calls, tokens=self.budget.tokens,
+                    max_calls=self.budget.max_calls, max_tokens=self.budget.max_tokens)
         # Reasoning models may inline their chain of thought.
         return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
 
@@ -140,6 +143,8 @@ class LLM:
                     if now - last >= 1:
                         last = now
                         self._progress(label, chars // 4, thinking_chars // 4, now - start)
+                        events.llm_progress(label, (chars + thinking_chars) // 4, now - start,
+                                            thinking=thinking_chars // 4)
         except urllib.error.HTTPError as e:
             detail = e.read().decode(errors="replace")[:500]
             raise RuntimeError(f"POST /chat/completions -> HTTP {e.code}: {detail}") from None
@@ -147,8 +152,11 @@ class LLM:
             raise RuntimeError(f"cannot reach {self.base_url}: {e.reason}") from None
         except TimeoutError:
             raise RuntimeError(f"no data from model for {self.cfg.request_timeout}s") from None
-        self._progress(label, chars // 4, thinking_chars // 4, time.monotonic() - start)
+        secs = time.monotonic() - start
+        self._progress(label, chars // 4, thinking_chars // 4, secs)
         sys.stderr.write("\n")
+        events.llm_progress(label, (chars + thinking_chars) // 4, secs, done=True,
+                            thinking=thinking_chars // 4)
         return "".join(parts), usage
 
     @staticmethod
