@@ -13,6 +13,27 @@ from factory.config import REPO_ROOT, Config
 from factory.llm import LLM
 
 FILE_BLOCK_RE = re.compile(r"^=== FILE: (\S+)\s*\n(.*?)^=== END FILE\s*$", re.MULTILINE | re.DOTALL)
+FILE_START_RE = re.compile(r"^=== FILE: (\S+)[ \t]*$", re.MULTILINE)
+END_RE = re.compile(r"^=== END FILE[ \t]*$", re.MULTILINE)
+
+
+def parse_file_blocks(reply: str) -> list[tuple[str, str]]:
+    """(path, content) for each `=== FILE: path` block. Lenient about the end: a block ends at
+    `=== END FILE`, at the next `=== FILE:` header, or at the end of the reply, because models
+    regularly drop the final END marker. Markdown fences around a block are removed."""
+    starts = list(FILE_START_RE.finditer(reply))
+    blocks = []
+    for i, m in enumerate(starts):
+        stop = starts[i + 1].start() if i + 1 < len(starts) else len(reply)
+        body = reply[m.end() + 1:stop]
+        end = END_RE.search(body)
+        if end:
+            body = body[:end.start()]
+        body = re.sub(r"\A```[\w-]*\n", "", body)
+        body = re.sub(r"\n```\s*\Z", "\n", body.rstrip() + "\n")
+        if body.strip():
+            blocks.append((m.group(1), body))
+    return blocks
 
 
 def repo_snapshot(paths=("todo", "tests")) -> str:
@@ -136,7 +157,7 @@ def _last_line(text: str) -> str:
 
 def apply_files(reply: str, cfg: Config) -> list[str]:
     written = []
-    for rel, content in FILE_BLOCK_RE.findall(reply):
+    for rel, content in parse_file_blocks(reply):
         rel = rel.strip().removeprefix("./")
         target = (REPO_ROOT / rel).resolve()
         inside = target.is_relative_to(REPO_ROOT)
@@ -168,9 +189,12 @@ def implementer(
         files = apply_files(reply, cfg)
         touched.update(files)
         if not files:
-            feedback = "Your reply contained no valid === FILE: blocks."
+            feedback = ("Your reply contained no file blocks, so nothing was written. Start every "
+                        "file with a line `=== FILE: path/to/file.py`, then the full file content, "
+                        "then a line `=== END FILE`.")
             output = reply[-2000:]
-            events.stage("implement", "fail", **meta, error="Reply contained no file blocks.")
+            events.stage("implement", "fail", **meta, error="Reply contained no file blocks.",
+                         reply=reply[:1500])
             continue
         events.stage("implement", "ok", **meta, files=files)
         events.stage("checks", "running", **meta, commands=list(cfg.checks))

@@ -574,6 +574,7 @@ function attemptCard(id, ev) {
   if (id === "implement") {
     if (ev.files?.length) inner.push(`<div class="files">${ev.files.map((f) => `<span class="chip mono">${esc(f)}</span>`).join("")}</div>`);
     if (ev.error) inner.push(`<p class="desc">${esc(ev.error)}</p>`);
+    if (ev.reply) inner.push(`<details><summary>What the model replied</summary><pre class="code">${esc(ev.reply)}</pre></details>`);
     if (ev.status === "running") inner.push(`<p class="desc">${esc(ev.llm && !ev.llm.done ? `Writing… ${fmtNum(ev.llm.tokens)} tokens at ${ev.llm.rate} tok/s` : "Waiting for the model…")}</p>`);
     if (ev.feedback) inner.push(`<details><summary>Feedback it was given</summary><pre class="code">${esc(ev.feedback)}</pre></details>`);
   } else {
