@@ -14,7 +14,7 @@ import sys
 import time
 
 from factory import agents, events, git_ops
-from factory.config import load_config, paused
+from factory.config import REPO_ROOT, load_config, paused
 from factory.git_ops import git
 from factory.llm import LLM, Budget, FactoryStop
 
@@ -24,11 +24,27 @@ def log(msg: str):
     events.log(msg)
 
 
+def snapshot_specs() -> dict[str, str]:
+    """Spec files changed but not committed: written by the dashboard or edited by hand."""
+    kept = {}
+    status = git_ops.run("git", "status", "--porcelain", "--untracked-files=all", "--", "specs")
+    for line in status.stdout.splitlines():
+        rel = line[3:].strip('"')
+        path = REPO_ROOT / rel
+        if path.is_file():
+            kept[rel] = path.read_text()
+    return kept
+
+
 def discard_branch(base: str, branch: str):
+    """Throw away a failed attempt, but never the spec the run was started for."""
+    kept = snapshot_specs()
     git("reset", "--hard")
-    git("clean", "-fd", "--", "todo", "tests", "specs")
+    git("clean", "-fd", "--", "todo", "tests")
     git("checkout", base)
     git("branch", "-D", branch, check=False)
+    for rel, text in kept.items():
+        (REPO_ROOT / rel).write_text(text)
 
 
 def record_changes(base: str):
@@ -106,7 +122,7 @@ def update_and_maybe_reexec(cfg):
         os.execv(sys.executable, [sys.executable, "-m", "factory.run", *sys.argv[1:]])
 
 
-def run_once(push: bool = True) -> int:
+def run_once(push: bool = True, spec_file: str | None = None) -> int:
     cfg = load_config()
     if paused(cfg):
         log(f"kill switch is on ({cfg.kill_file} or FACTORY_PAUSED); doing nothing")
@@ -130,7 +146,7 @@ def run_once(push: bool = True) -> int:
     events.emit("model", model=model)
     log(f"server {cfg.base_url} is up; model {model}")
 
-    spec = agents.spec_agent(llm)
+    spec = agents.spec_agent(llm, spec_file)
     log(f"spec: {spec.path.name} ({spec.title})")
     if git_ops.has_gh():
         pending = git_ops.open_pr_for(spec.branch)
@@ -180,7 +196,7 @@ def run_once(push: bool = True) -> int:
         if not fix.ok:
             log("fix attempt did not pass tests; keeping the previous commit")
             git("reset", "--hard")
-            git("clean", "-fd", "--", "todo", "tests", "specs")
+            git("clean", "-fd", "--", "todo", "tests")
             break
         git("add", "--", "todo", "tests", "specs")
         if git_ops.is_clean():
@@ -224,6 +240,8 @@ def main(argv=None) -> int:
     parser.add_argument("--once", action="store_true", help="run a single iteration")
     parser.add_argument("--check", action="store_true", help="only check the server and model")
     parser.add_argument("--no-push", action="store_true", help="commit locally, no push/PR")
+    parser.add_argument("--spec", metavar="FILE",
+                        help="implement this spec (a file name in specs/) instead of the next todo")
     args = parser.parse_args(argv)
 
     if not (args.once or args.check):
@@ -234,7 +252,7 @@ def main(argv=None) -> int:
             llm = LLM(cfg, Budget(cfg.max_calls, cfg.max_tokens))
             log(f"models at {cfg.base_url}: {llm.list_models()}; using {llm.resolve_model()}")
             return 0
-        return run_once(push=not args.no_push)
+        return run_once(push=not args.no_push, spec_file=args.spec)
     except FactoryStop as e:
         log(f"stopped: {e}")
         events.end_run("stopped", str(e))

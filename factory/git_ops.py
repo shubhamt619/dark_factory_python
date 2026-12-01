@@ -17,8 +17,15 @@ def git(*args: str, check: bool = True) -> str:
     return run("git", *args, check=check).stdout.strip()
 
 
-def is_clean() -> bool:
-    return git("status", "--porcelain") == ""
+def is_clean(ignore: tuple[str, ...] = ("specs/",)) -> bool:
+    """True if nothing but the ignored paths changed. Specs are inputs (the dashboard writes them
+    before a run), so spec changes don't count as a dirty tree."""
+    # Not git(): its .strip() would eat the leading space of the first status line.
+    for line in run("git", "status", "--porcelain", "--untracked-files=all").stdout.splitlines():
+        path = line[3:].split(" -> ")[-1].strip('"')
+        if not path.startswith(ignore):
+            return False
+    return True
 
 
 def current_branch() -> str:

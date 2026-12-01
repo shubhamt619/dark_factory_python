@@ -77,8 +77,8 @@ class LLM:
         return self.model
 
     def chat(self, system: str, user: str, label: str = "llm",
-             temperature: float | None = None) -> str:
-        if paused(self.cfg):
+             temperature: float | None = None, honor_pause: bool = True) -> str:
+        if honor_pause and paused(self.cfg):
             raise FactoryStop("kill switch is on")
         self.budget.check()
         body = {

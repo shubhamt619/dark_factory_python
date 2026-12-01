@@ -47,6 +47,10 @@ def all_specs() -> list[Spec]:
     return sorted(specs, key=lambda s: s.number)
 
 
+def get(name: str) -> Spec | None:
+    return next((s for s in all_specs() if s.path.name == name), None)
+
+
 def next_todo() -> Spec | None:
     return next((s for s in all_specs() if s.status == "todo"), None)
 
