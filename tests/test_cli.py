@@ -121,3 +121,38 @@ def test_cli_list_priority_shows_only_prioritized(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "1. a" in out
     assert "2. b" not in out
+
+
+def test_cli_undo_success(tmp_path, capsys):
+    f = str(tmp_path / "t.json")
+    assert main(["--file", f, "add", "a"]) == 0
+    assert main(["--file", f, "done", "1"]) == 0
+    assert main(["--file", f, "undo", "1"]) == 0
+    assert "Uncompleted #1" in capsys.readouterr().out
+
+
+def test_cli_undo_missing_id(tmp_path, capsys):
+    f = str(tmp_path / "t.json")
+    assert main(["--file", f, "undo", "9"]) == 1
+    assert "No item #9" in capsys.readouterr().out
+
+
+def test_cli_undo_persists_and_preserves_priority(tmp_path):
+    f = str(tmp_path / "t.json")
+    assert main(["--file", f, "add", "a"]) == 0
+    assert main(["--file", f, "done", "1"]) == 0
+    assert main(["--file", f, "priority", "1"]) == 0
+    assert main(["--file", f, "undo", "1"]) == 0
+    todos = __import__("todo.core", fromlist=["TodoList"]).TodoList(f)
+    item = todos.list()[0]
+    assert item["done"] is False
+    assert item.get("priority") is True
+
+
+def test_cli_undo_preserves_id(tmp_path):
+    f = str(tmp_path / "t.json")
+    assert main(["--file", f, "add", "a"]) == 0
+    assert main(["--file", f, "done", "1"]) == 0
+    assert main(["--file", f, "undo", "1"]) == 0
+    todos = __import__("todo.core", fromlist=["TodoList"]).TodoList(f)
+    assert todos.list()[0]["id"] == 1
