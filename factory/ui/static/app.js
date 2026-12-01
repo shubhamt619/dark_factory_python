@@ -388,7 +388,7 @@ function renderSidebar() {
 
   const nextTodo = st.specs.find((s) => s.status === "todo");
   $("spec-count").textContent = `${st.specs.filter((s) => s.status === "todo").length} to do`;
-  $("spec-list").innerHTML = st.specs.map((s) => {
+  $("spec-list").innerHTML = (typeof queueHtml === "function" ? queueHtml(st.queue || []) : "") + st.specs.map((s) => {
     const tag = s === nextTodo ? '<span class="tag next">Next</span>' : `<span class="tag ${esc(s.status)}">${s.status === "done" ? "Done" : "To do"}</span>`;
     return `<li class="spec-item ${esc(s.status)}"><span class="num mono">${String(s.number).padStart(4, "0")}</span><span class="title">${esc(s.title)}</span>${tag}</li>`;
   }).join("");

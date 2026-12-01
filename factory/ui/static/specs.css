@@ -1,0 +1,72 @@
+/* New spec dialog and the queue rows in the sidebar */
+
+.queue-item {
+  display: grid; grid-template-columns: 14px 1fr auto; gap: 1px 8px; align-items: center;
+  padding: 6px 8px; border-radius: 6px; background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--border); margin-bottom: 4px;
+}
+.queue-item .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.queue-item .note { grid-column: 2 / 4; color: var(--faint); font-size: 12px; line-height: 1.35; }
+.queue-item.failed .note { color: var(--fail); }
+.queue-item .dot { grid-row: 1; }
+.queue-item.queued .dot { background: var(--warn); }
+.queue-item.running .dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); animation: pulse 1.6s ease-in-out infinite; }
+.queue-item.done .dot, .queue-item.saved .dot { background: var(--ok); }
+.queue-item.failed .dot { background: var(--fail); }
+.queue-item .tag.running { color: var(--accent); border-color: rgba(91, 141, 239, 0.35); }
+.queue-item .tag.failed { color: var(--fail); border-color: rgba(240, 88, 92, 0.35); }
+.queue-item .tag.done, .queue-item .tag.saved { color: var(--ok); border-color: rgba(60, 196, 124, 0.35); }
+.queue-cancel {
+  background: none; border: 0; padding: 0 2px; cursor: pointer; color: var(--faint); font-size: 12px; margin-left: 6px;
+}
+.queue-cancel:hover { color: var(--text); }
+
+.modal {
+  width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0;
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+.modal::backdrop { background: rgba(5, 6, 8, 0.66); }
+.modal[open] { display: flex; flex-direction: column; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 0; }
+.modal-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.modal-x {
+  width: 28px; height: 28px; border-radius: 6px; border: 0; background: none; color: var(--muted);
+  cursor: pointer; font-size: 18px; line-height: 1;
+}
+.modal-x:hover { background: var(--hover); color: var(--text); }
+.modal-body { padding: 14px 20px 4px; overflow-y: auto; min-height: 0; }
+.modal-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 20px 18px; }
+.modal-foot .spacer { flex: 1; }
+.field { display: block; margin-bottom: 14px; }
+.field > span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.field textarea, .field select {
+  width: 100%; padding: 9px 11px; border-radius: 7px;
+  background: var(--canvas); color: var(--text); border: 1px solid var(--border-strong);
+  font: inherit; line-height: 1.5; resize: vertical;
+}
+.field textarea:focus, .field select:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.field textarea.spec-text { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; min-height: 280px; }
+.hint { color: var(--faint); font-size: 12px; margin: -6px 0 14px; }
+.drafting { display: flex; align-items: center; gap: 12px; padding: 36px 4px; color: var(--muted); }
+.spinner {
+  width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite; flex: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.form-error {
+  margin: 0 0 14px; padding: 9px 11px; border-radius: 7px; font-size: 12.5px;
+  color: var(--fail); background: var(--fail-soft); border: 1px solid rgba(240, 88, 92, 0.35);
+}
+.draft-kind { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--muted); font-size: 12.5px; }
+.draft-kind .tag { color: var(--accent); border-color: rgba(91, 141, 239, 0.35); }
+.prev { margin: 0 0 14px; color: var(--muted); font-size: 12.5px; }
+.prev summary { cursor: pointer; }
+.prev pre {
+  margin: 8px 0 0; padding: 10px 12px; max-height: 180px; overflow: auto; border-radius: 7px;
+  background: var(--canvas); border: 1px solid var(--border); font-family: var(--mono); font-size: 12px; white-space: pre-wrap;
+}
+.check { display: flex; align-items: center; gap: 8px; margin-right: auto; color: var(--muted); cursor: pointer; }
+.check input { accent-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }

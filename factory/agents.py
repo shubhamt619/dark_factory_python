@@ -42,9 +42,16 @@ One or two sentences.
 The change must be small (one feature, a few dozen lines) and must not duplicate an existing spec."""
 
 
-def spec_agent(llm: LLM) -> specs.Spec:
-    """Return the lowest-numbered todo spec, drafting a new one if none is left."""
+def spec_agent(llm: LLM, name: str | None = None) -> specs.Spec:
+    """Return the spec named `name`, else the lowest-numbered todo spec, drafting a new one
+    if none is left."""
     events.stage("spec", "running")
+    if name:
+        spec = specs.get(name)
+        if spec is None:
+            raise RuntimeError(f"spec {name} not found in specs/")
+        _spec_event(spec, drafted=False)
+        return spec
     spec = specs.next_todo()
     if spec:
         _spec_event(spec, drafted=False)

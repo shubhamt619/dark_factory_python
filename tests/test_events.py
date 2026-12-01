@@ -109,7 +109,7 @@ def test_run_once_records_a_merged_run(state_dir, monkeypatch):
     review = SimpleNamespace(verdict="approve", summary="ok", comments=[],
                              markdown=lambda model: "md", feedback=lambda: "")
 
-    def spec_agent(llm):
+    def spec_agent(llm, name=None):
         events.stage("spec", "ok", number=1, title="X")
         return spec
 

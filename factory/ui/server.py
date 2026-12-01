@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import os
 import subprocess
 import sys
 import threading
@@ -19,7 +20,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from factory import events, git_ops, specs
+from factory import events, git_ops, jobs, specs
 from factory.config import REPO_ROOT, load_config, paused
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -27,6 +28,16 @@ LAUNCH_LOG = events.STATE_DIR / "launcher.log"
 
 
 # --------------------------------------------------------------------------- data
+
+_jobs: jobs.Jobs | None = None
+
+
+def get_jobs() -> jobs.Jobs:
+    """Drafting and the run queue. FACTORY_UI_DEMO=1 fakes both (no model, no runs)."""
+    global _jobs
+    if _jobs is None:
+        _jobs = jobs.Jobs(demo=os.environ.get("FACTORY_UI_DEMO") == "1")
+    return _jobs
 
 def read_events(path: Path) -> list[dict]:
     out = []
@@ -145,6 +156,7 @@ def state() -> dict:
         "specs": [{"number": s.number, "title": s.title, "status": s.status,
                    "file": s.path.name} for s in specs.all_specs()],
         "runs": list_runs(),
+        "queue": get_jobs().snapshot(),
     }
 
 
@@ -224,6 +236,9 @@ class Handler(BaseHTTPRequestHandler):
             if not run_id.replace("-", "").isdigit() or not file.exists():
                 return self._json(404, {"error": "no such run"})
             return self._json(200, {"id": run_id, "events": read_events(file)})
+        if path.startswith("/api/specs/draft/"):
+            status = get_jobs().draft_status(path.rsplit("/", 1)[-1])
+            return self._json(200, status) if status else self._json(404, {"error": "no such draft"})
         if path in ("/", "/index.html"):
             path = "/index.html"
         file = (STATIC / path.lstrip("/")).resolve()
@@ -242,6 +257,19 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
         except json.JSONDecodeError:
             return self._json(400, {"error": "bad json"})
+        try:
+            if self.path == "/api/specs/draft":
+                draft_id = get_jobs().start_draft(str(body.get("prompt", "")), body.get("target") or None)
+                return self._json(202, {"id": draft_id})
+            if self.path == "/api/specs/save":
+                item = get_jobs().enqueue(str(body.get("action", "")), body.get("file") or None,
+                                          str(body.get("text", "")), bool(body.get("run")))
+                return self._json(202, item)
+            if self.path.startswith("/api/queue/") and self.path.endswith("/cancel"):
+                ok = get_jobs().cancel(self.path.split("/")[3])
+                return self._json(200 if ok else 409, {"canceled": ok})
+        except ValueError as e:
+            return self._json(400, {"error": str(e)})
         if self.path == "/api/run":
             return self._json(*start_run())
         if self.path == "/api/pause":

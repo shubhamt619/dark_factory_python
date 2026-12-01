@@ -83,3 +83,20 @@ Only one run can work in a checkout at a time: a run takes `.factory/run.lock`, 
 run refuses to start while the first is alive. If a run's `git pull` brings in new factory
 code, the run restarts itself so it uses that code.
 
+### New spec
+
+**New spec** in the top bar turns a plain-English request into a spec without leaving the UI:
+
+1. Describe the change. Leave **Apply to** on "Let the model decide" and the model either writes
+   a new spec or revises an existing one. Pick a spec there to force a revision of that one.
+2. Review the drafted spec (markdown) and edit it. Nothing has been written yet.
+3. **Save & run factory** puts it in the queue (shown above the spec list in the sidebar).
+   Untick "Run the factory after saving" to only save it.
+
+The queue runs one item at a time, and waits while another run holds the lock or the factory is
+paused. For each item it writes the spec into `specs/` (a revised spec goes back to
+`Status: todo`) and starts `python -m factory.run --once --spec <file>`. The spec file is
+committed on the run's branch together with the code, so the PR shows the spec and its
+implementation together. Changes under `specs/` don't count as a dirty working tree, and a failed
+run never deletes the spec, so you can run it again. `.factory/runner.log` has the output of
+queued runs, and `FACTORY_UI_DEMO=1` fakes drafting and runs for trying the dialog without a model.
