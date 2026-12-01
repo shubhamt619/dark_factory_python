@@ -21,6 +21,7 @@ def main(argv=None):
     list_parser.add_argument("--pending", action="store_true")
     list_parser.add_argument("--done", action="store_true")
     list_parser.add_argument("--priority", action="store_true")
+    list_parser.add_argument("--sort", choices=["priority", "status"])
     search_parser = sub.add_parser("search")
     search_parser.add_argument("query")
     update = sub.add_parser("update")
@@ -52,13 +53,6 @@ def main(argv=None):
             print(f"No item #{args.id}")
             return 1
         print(f"Deleted #{args.id}")
-    elif args.cmd == "priority":
-        try:
-            todos.set_priority(args.id)
-        except KeyError:
-            print(f"No item #{args.id}")
-            return 1
-        print(f"Prioritized #{args.id}")
     elif args.cmd == "search":
         matches = todos.search(args.query)
         if not matches:
@@ -81,14 +75,25 @@ def main(argv=None):
             print(f"No item #{args.id}")
             return 1
         print(f"Updated #{args.id} to {status.title()}")
+    elif args.cmd == "priority":
+        try:
+            todos.set_priority(args.id)
+        except KeyError:
+            print(f"No item #{args.id}")
+            return 1
+        print(f"Prioritized #{args.id}")
     else:
         items = todos.list()
-        if args.pending:
+        if getattr(args, 'pending', False):
             items = [i for i in items if not i["done"]]
-        elif args.done:
+        elif getattr(args, 'done', False):
             items = [i for i in items if i["done"]]
-        elif args.priority:
+        elif getattr(args, 'priority', False):
             items = [i for i in items if i.get("priority", False)]
+        if getattr(args, 'sort', None) == "priority":
+            items = sorted(items, key=lambda i: (not i.get("priority", False), i["id"]))
+        elif getattr(args, 'sort', None) == "status":
+            items = sorted(items, key=lambda i: (i.get("status") != "Completed", i["id"]))
         for item in items:
             mark = "x" if item["done"] else " "
             print(f"[{mark}] {item['id']}. {item['text']}")
