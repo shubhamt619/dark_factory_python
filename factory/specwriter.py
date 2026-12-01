@@ -40,6 +40,10 @@ case. They are run for real against the `todo` CLI in a fresh empty folder, one 
 another, so set up the data each scenario needs with `todo add` first. Use `>! text` for text
 that must NOT appear. Keep the existing scenarios when revising a spec, and adjust them only if
 the change requires it.
+EVERY scenario starts from an EMPTY list in a fresh folder: nothing carries over from another
+scenario, and item ids restart at #1. Add the items each scenario needs inside that scenario.
+Write terminal escape codes as `\\033[32m` (they are decoded before matching); text without
+escape codes also matches colored output.
 
 Keep it to one small feature. Do not write code. Do not contradict existing behaviour unless
 the user asks for that."""

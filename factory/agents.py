@@ -70,6 +70,10 @@ exit <expected exit code, only when it is not 0>
 Write 2 to 4 scenarios that a user would actually try, including at least one error case.
 Commands start with `todo` and run in a fresh empty folder, one after another, so set up the
 data each scenario needs with `todo add` first. Use `>! text` for text that must NOT appear.
+EVERY scenario starts from an EMPTY list in a fresh folder: nothing carries over from another
+scenario, and item ids restart at #1. Add the items each scenario needs inside that scenario.
+Write terminal escape codes as `\\033[32m` (they are decoded before matching); text without
+escape codes also matches colored output.
 
 The change must be small (one feature, a few dozen lines) and must not duplicate an existing spec."""
 

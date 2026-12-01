@@ -88,6 +88,29 @@ class ScenarioResult:
         return all(s.ok for s in self.steps)
 
 
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+ESCAPES = {r"\033": "\x1b", r"\x1b": "\x1b", r"\x1B": "\x1b", r"\e": "\x1b", r"\n": "\n",
+           r"\t": "\t"}
+
+
+def strip_ansi(text: str) -> str:
+    return ANSI_RE.sub("", text)
+
+
+def decode(expected: str) -> str:
+    """Specs write escape codes as text (`\\033[32m`); turn them into the real characters."""
+    return re.sub(r"\\(033|x1[bB]|e|n|t)", lambda m: ESCAPES[m.group(0)], expected)
+
+
+def matches(expected: str, output: str, plain: str) -> bool:
+    """An expectation with escape codes must match the raw output exactly; one without them also
+    matches the output with colors stripped, so `> [x] 1. milk` passes for colored output."""
+    wanted = decode(expected)
+    if "\x1b" in wanted:
+        return wanted in output
+    return wanted in output or wanted in plain
+
+
 def parse(spec_text: str) -> list[Scenario]:
     m = SECTION_RE.search(spec_text)
     if not m:
@@ -134,8 +157,11 @@ def run_scenario(scenario: Scenario, timeout: int = 20) -> ScenarioResult:
             except subprocess.TimeoutExpired:
                 results.append(StepResult(step.command, "", -1, [f"timed out after {timeout}s"]))
                 continue
-            problems = [f"expected output to contain {e!r}" for e in step.expect if e not in output]
-            problems += [f"expected output NOT to contain {r!r}" for r in step.reject if r in output]
+            plain = strip_ansi(output)
+            problems = [f"expected output to contain {e!r}" for e in step.expect
+                        if not matches(e, output, plain)]
+            problems += [f"expected output NOT to contain {r!r}" for r in step.reject
+                         if matches(r, output, plain)]
             if code != step.exit:
                 problems.append(f"expected exit code {step.exit}, got {code}")
             results.append(StepResult(step.command, output, code, problems))
