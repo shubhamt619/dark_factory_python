@@ -6,7 +6,7 @@ import re
 import shlex
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from factory import events, specs
 from factory.config import REPO_ROOT, Config
@@ -159,14 +159,38 @@ Work through each acceptance criterion in turn:
 2. Is there a test that would FAIL if that edge case were broken? A test that only covers the
    easy path does not count.
 
-Request changes if any criterion is wrong in some case, or if an edge case that matters is
-untested. Also request changes for unrelated edits. Approve only if you could not find a
-failing case.
+What blocks a merge (put these in "comments" and request changes):
+- an acceptance criterion that fails for some input, or
+- an acceptance criterion, or an edge case of one, that no test would catch.
 
-Reply with ONLY a JSON object:
+What does NOT block (put these in "notes" and still approve):
+- tests for code paths that no acceptance criterion asks about,
+- style, naming, refactoring ideas, or "could be more robust" suggestions.
+
+Scope: any change needed to satisfy an acceptance criterion is in scope, including changing
+a data or file format and keeping old files readable. Only flag edits that no criterion needs.
+
+Approve when you could not find a blocking problem.
+
+Reply with ONLY a JSON object, no markdown fences. Use single quotes inside strings if you need
+to quote code, so the JSON stays valid:
 {"verdict": "approve" | "request_changes",
  "summary": "one paragraph",
- "comments": ["each problem: the input/sequence that breaks it and what to change"]}"""
+ "comments": ["each blocking problem: the input/sequence that breaks it and what to change"],
+ "notes": ["optional non-blocking suggestions"]}"""
+
+FOLLOW_UP = """This is a follow-up review. Your previous review requested these changes:
+
+{previous}
+
+The author revised the code; the diff below is the full change so far. For each previous
+comment, decide whether it is now addressed. Request changes only if a previous comment is
+still unaddressed, or if you find a NEW problem that makes an acceptance criterion fail.
+Do not raise new test-coverage or scope objections in a follow-up round; put them in "notes"."""
+
+REPAIR = """Your reply was not valid JSON. Reply again with ONLY the JSON object
+({"verdict": ..., "summary": ..., "comments": [...], "notes": [...]}) carrying the same verdict
+and content. No markdown fences; use single quotes inside strings."""
 
 
 @dataclass
@@ -174,6 +198,7 @@ class Review:
     verdict: str
     summary: str
     comments: list[str]
+    notes: list[str] = field(default_factory=list)
 
     def feedback(self) -> str:
         return "Code review requested changes:\n" + self.summary + "\n" + "\n".join(
@@ -182,20 +207,51 @@ class Review:
     def markdown(self, model: str) -> str:
         lines = [f"**Factory reviewer ({model}): {self.verdict.upper()}**", "", self.summary]
         lines += [f"- {c}" for c in self.comments]
+        if self.notes:
+            lines += ["", "Non-blocking notes:"] + [f"- {n}" for n in self.notes]
         return "\n".join(lines)
 
 
-def reviewer(llm: LLM, spec: specs.Spec, diff: str) -> Review:
-    reply = llm.chat(
-        REVIEW_SYSTEM, f"Spec:\n\n{spec.text}\n\nDiff:\n\n{diff[:60000]}",
-        label="reviewer",
-    )
-    m = re.search(r"\{.*\}", reply, re.DOTALL)
-    try:
-        data = json.loads(m.group(0)) if m else {}
-    except json.JSONDecodeError:
-        data = {}
-    verdict = str(data.get("verdict", "")).lower()
-    if verdict not in ("approve", "request_changes"):
+def parse_review(reply: str) -> Review | None:
+    """Parse the reviewer's JSON. Falls back to pulling the fields out with regexes when the
+    model produced almost-JSON (most often: unescaped double quotes inside a string)."""
+    text = re.sub(r"^```\w*\s*|\s*```\s*$", "", reply.strip())
+    m = re.search(r"\{.*\}", text, re.DOTALL)
+    data = None
+    if m:
+        try:
+            data = json.loads(m.group(0))
+        except json.JSONDecodeError:
+            data = None
+    if isinstance(data, dict):
+        verdict = str(data.get("verdict", "")).lower()
+        if verdict in ("approve", "request_changes"):
+            return Review(verdict, str(data.get("summary", "")),
+                          [str(c) for c in data.get("comments") or []],
+                          [str(n) for n in data.get("notes") or []])
+    v = re.search(r'"verdict"\s*:\s*"(approve|request_changes)"', text)
+    if not v:
+        return None
+    summary = re.search(r'"summary"\s*:\s*"(.*?)"\s*,\s*"(?:comments|notes)"', text, re.DOTALL)
+    comments = re.search(r'"comments"\s*:\s*\[(.*?)\]\s*(?:,\s*"notes"|\})', text, re.DOTALL)
+    items = re.findall(r'"((?:[^"\\]|\\.)*)"\s*(?:,|$)', comments.group(1).strip()) if comments else []
+    return Review(v.group(1), summary.group(1) if summary else "", items)
+
+
+def reviewer(llm: LLM, spec: specs.Spec, diff: str, previous: Review | None = None) -> Review:
+    """Review the diff. Temperature 0 so the same diff gets the same verdict; on follow-up
+    rounds the reviewer checks its previous comments instead of starting from scratch."""
+    prompt = f"Spec:\n\n{spec.text}\n\nDiff:\n\n{diff[:60000]}"
+    if previous is not None:
+        listed = "\n".join(f"- {c}" for c in previous.comments) or previous.summary
+        prompt = FOLLOW_UP.format(previous=listed) + "\n\n" + prompt
+    reply = llm.chat(REVIEW_SYSTEM, prompt, label="reviewer", temperature=0.0)
+    review = parse_review(reply)
+    if review is None:
+        # One repair attempt before giving up; the verdict must never be guessed.
+        reply = llm.chat(REVIEW_SYSTEM, f"{prompt}\n\nYour reply was:\n{reply[:4000]}\n\n{REPAIR}",
+                         label="reviewer", temperature=0.0)
+        review = parse_review(reply)
+    if review is None:
         return Review("request_changes", "Reviewer reply was not valid JSON.", [reply[:500]])
-    return Review(verdict, str(data.get("summary", "")), [str(c) for c in data.get("comments", [])])
+    return review
