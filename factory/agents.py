@@ -171,6 +171,10 @@ def apply_files(reply: str, cfg: Config) -> list[str]:
     return written
 
 
+def _with(original: str, latest: str) -> str:
+    return f"{original}\n\nThen your next attempt failed:\n{latest}" if original else latest
+
+
 def implementer(
     llm: LLM, cfg: Config, spec: specs.Spec, feedback: str = "", review_round: int = 0
 ) -> ImplResult:
@@ -178,20 +182,26 @@ def implementer(
     system = IMPL_SYSTEM.format(writable=", ".join(cfg.writable_paths))
     touched: set[str] = set()
     output = ""
+    asked_for = feedback   # e.g. the review comments: kept for every retry, not replaced
     for attempt in range(1, cfg.max_attempts + 1):
         print(f"  implementer attempt {attempt}/{cfg.max_attempts}")
         prompt = f"Spec ({spec.path.name}):\n\n{spec.text}\n\nCurrent code:\n\n{repo_snapshot()}"
         if feedback:
-            prompt += f"\n\nYour previous attempt was rejected. Fix it.\n{feedback}"
+            prompt += (f"\n\nYour previous attempt was rejected. Fix it. Reply with the full changed "
+                       f"files in === FILE blocks, not with an explanation.\n{feedback}")
         meta = {"attempt": attempt, "max_attempts": cfg.max_attempts, "round": review_round}
         events.stage("implement", "running", **meta, feedback=feedback[-3000:])
         reply = llm.chat(system, prompt, label="implementer", role="implementer")
         files = apply_files(reply, cfg)
         touched.update(files)
         if not files:
-            feedback = ("Your reply contained no file blocks, so nothing was written. Start every "
-                        "file with a line `=== FILE: path/to/file.py`, then the full file content, "
-                        "then a line `=== END FILE`.")
+            said = " ".join(reply.split())[:300]
+            feedback = _with(asked_for, (
+                f"Your last reply contained no file blocks, so nothing was written (it said: {said!r}). "
+                "Start every file with a line `=== FILE: path/to/file.py`, then the full file content, "
+                "then a line `=== END FILE`. Reply with ONLY the complete changed files, even if you "
+                "think the feedback is wrong. If the code is already right, output it unchanged "
+                "together with a test that proves the case the feedback is about."))
             output = reply[-2000:]
             events.stage("implement", "fail", **meta, error="Reply contained no file blocks.",
                          reply=reply[:1500])
@@ -203,7 +213,7 @@ def implementer(
         print(f"  wrote {files}; tests {'passed' if ok else 'FAILED'}")
         if ok:
             return ImplResult(True, attempt, sorted(touched), output)
-        feedback = f"pytest output:\n{output}"
+        feedback = _with(asked_for, f"pytest output:\n{output}")
     return ImplResult(False, cfg.max_attempts, sorted(touched), output)
 
 

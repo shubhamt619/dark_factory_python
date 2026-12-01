@@ -1,0 +1,47 @@
+from factory import agents
+from factory.config import Config
+
+
+class FakeLLM:
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.prompts = []
+
+    def chat(self, system, user, label="llm", **kw):
+        self.prompts.append(user)
+        return self.replies.pop(0)
+
+
+def setup(tmp_path, monkeypatch):
+    (tmp_path / "todo").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "todo" / "core.py").write_text("X = 1\n")
+    monkeypatch.setattr(agents, "REPO_ROOT", tmp_path)
+    spec = type("S", (), {"path": type("P", (), {"name": "0001-a.md"})(), "text": "# A"})()
+    return spec, Config(checks=("python -c pass",), max_attempts=3)
+
+
+REVIEW = "Code review requested changes:\nAdd a test for the empty list."
+
+
+def test_review_feedback_survives_a_reply_without_file_blocks(tmp_path, monkeypatch):
+    spec, cfg = setup(tmp_path, monkeypatch)
+    good = "=== FILE: tests/test_a.py\ndef test_a():\n    assert True\n=== END FILE"
+    llm = FakeLLM("Looks fine to me, no change is needed.", good)
+    result = agents.implementer(llm, cfg, spec, feedback=REVIEW, review_round=1)
+    assert result.ok and result.attempts == 2
+    retry = llm.prompts[1]
+    assert "Add a test for the empty list." in retry           # the review is not lost
+    assert "no change is needed" in retry                      # it sees what it said
+    assert "ONLY the complete changed files" in retry
+
+
+def test_failing_checks_keep_the_review_feedback_too(tmp_path, monkeypatch):
+    spec, cfg = setup(tmp_path, monkeypatch)
+    cfg.checks = ("python -c 'raise SystemExit(1)'",)
+    cfg.max_attempts = 2
+    bad = "=== FILE: tests/test_a.py\ndef test_a():\n    assert False\n=== END FILE"
+    llm = FakeLLM(bad, bad)
+    result = agents.implementer(llm, cfg, spec, feedback=REVIEW, review_round=1)
+    assert not result.ok
+    assert "Add a test for the empty list." in llm.prompts[1] and "pytest output" in llm.prompts[1]
