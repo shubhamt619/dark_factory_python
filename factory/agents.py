@@ -8,7 +8,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 
-from factory import specs
+from factory import events, specs
 from factory.config import REPO_ROOT, Config
 from factory.llm import LLM
 
@@ -90,6 +90,7 @@ class ImplResult:
 
 def run_tests(cfg: Config) -> tuple[bool, str]:
     """Run each quality check in order (same gate as CI); stop at the first failure."""
+    events.stage("checks", "running")
     for command in cfg.checks:
         cmd = shlex.split(command)
         if cmd and cmd[0] in ("python", "python3"):
@@ -98,7 +99,9 @@ def run_tests(cfg: Config) -> tuple[bool, str]:
             cmd, cwd=REPO_ROOT, capture_output=True, text=True, timeout=300, check=False
         )
         if proc.returncode != 0:
+            events.stage("checks", "fail", detail=command)
             return False, f"$ {command}\n{proc.stdout}{proc.stderr}"[-6000:]
+    events.stage("checks", "ok", detail=f"{len(cfg.checks)} checks passed")
     return True, ""
 
 
@@ -125,6 +128,7 @@ def implementer(llm: LLM, cfg: Config, spec: specs.Spec, feedback: str = "") -> 
     output = ""
     for attempt in range(1, cfg.max_attempts + 1):
         print(f"  implementer attempt {attempt}/{cfg.max_attempts}")
+        events.log(f"implementer attempt {attempt}/{cfg.max_attempts}")
         prompt = f"Spec ({spec.path.name}):\n\n{spec.text}\n\nCurrent code:\n\n{repo_snapshot()}"
         if feedback:
             prompt += f"\n\nYour previous attempt was rejected. Fix it.\n{feedback}"

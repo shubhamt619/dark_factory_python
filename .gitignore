@@ -5,3 +5,4 @@ todos.json
 .env
 .venv/
 .factory-paused
+.factory/
