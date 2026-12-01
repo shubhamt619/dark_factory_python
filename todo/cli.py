@@ -13,9 +13,12 @@ def main(argv=None):
     done.add_argument("id", type=int)
     delete = sub.add_parser("delete")
     delete.add_argument("id", type=int)
+    priority = sub.add_parser("priority")
+    priority.add_argument("id", type=int)
     list_parser = sub.add_parser("list")
     list_parser.add_argument("--pending", action="store_true")
     list_parser.add_argument("--done", action="store_true")
+    list_parser.add_argument("--priority", action="store_true")
     search_parser = sub.add_parser("search")
     search_parser.add_argument("query")
     args = parser.parse_args(argv)
@@ -37,6 +40,13 @@ def main(argv=None):
             print(f"No item #{args.id}")
             return 1
         print(f"Deleted #{args.id}")
+    elif args.cmd == "priority":
+        try:
+            todos.set_priority(args.id)
+        except KeyError:
+            print(f"No item #{args.id}")
+            return 1
+        print(f"Prioritized #{args.id}")
     elif args.cmd == "search":
         matches = todos.search(args.query)
         if not matches:
@@ -52,6 +62,8 @@ def main(argv=None):
             items = [i for i in items if not i["done"]]
         elif args.done:
             items = [i for i in items if i["done"]]
+        elif args.priority:
+            items = [i for i in items if i.get("priority", False)]
         for item in items:
             mark = "x" if item["done"] else " "
             print(f"[{mark}] {item['id']}. {item['text']}")

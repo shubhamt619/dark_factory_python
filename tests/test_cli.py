@@ -89,3 +89,35 @@ def test_cli_list_done_empty(tmp_path, capsys):
     capsys.readouterr()
     main(["--file", f, "list", "--done"])
     assert capsys.readouterr().out == ""
+
+
+def test_cli_priority_sets_flag_and_prints(tmp_path, capsys):
+    f = str(tmp_path / "t.json")
+    assert main(["--file", f, "add", "a"]) == 0
+    assert main(["--file", f, "priority", "1"]) == 0
+    assert "Prioritized #1" in capsys.readouterr().out
+
+
+def test_cli_priority_missing_id(tmp_path, capsys):
+    f = str(tmp_path / "t.json")
+    assert main(["--file", f, "priority", "9"]) == 1
+    assert "No item #9" in capsys.readouterr().out
+
+
+def test_cli_priority_persists(tmp_path):
+    f = str(tmp_path / "t.json")
+    assert main(["--file", f, "add", "a"]) == 0
+    assert main(["--file", f, "priority", "1"]) == 0
+    todos = __import__("todo.core", fromlist=["TodoList"]).TodoList(f)
+    assert todos.list()[0].get("priority") is True
+
+
+def test_cli_list_priority_shows_only_prioritized(tmp_path, capsys):
+    f = str(tmp_path / "t.json")
+    assert main(["--file", f, "add", "a"]) == 0
+    assert main(["--file", f, "add", "b"]) == 0
+    assert main(["--file", f, "priority", "1"]) == 0
+    main(["--file", f, "list", "--priority"])
+    out = capsys.readouterr().out
+    assert "1. a" in out
+    assert "2. b" not in out

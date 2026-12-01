@@ -77,3 +77,26 @@ def test_legacy_bare_list_no_id_collision(tmp_path):
     todos = TodoList(path)
     new = todos.add("new")
     assert new["id"] == 2
+
+
+def test_set_priority_sets_flag(tmp_path):
+    todos = TodoList(tmp_path / "t.json")
+    todos.add("a")
+    result = todos.set_priority(1)
+    assert result.get("priority") is True
+
+
+def test_set_priority_missing_raises(tmp_path):
+    todos = TodoList(tmp_path / "t.json")
+    todos.add("a")
+    with pytest.raises(KeyError):
+        todos.set_priority(99)
+
+
+def test_set_priority_persists(tmp_path):
+    path = tmp_path / "t.json"
+    todos = TodoList(path)
+    todos.add("a")
+    todos.set_priority(1)
+    reloaded = TodoList(path)
+    assert reloaded.list()[0].get("priority") is True
