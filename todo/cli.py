@@ -27,6 +27,9 @@ def main(argv=None):
     update = sub.add_parser("update")
     update.add_argument("id", type=int)
     update.add_argument("status")
+    edit = sub.add_parser("edit")
+    edit.add_argument("id", type=int)
+    edit.add_argument("text")
     args = parser.parse_args(argv)
 
     todos = TodoList(args.file)
@@ -75,6 +78,13 @@ def main(argv=None):
             print(f"No item #{args.id}")
             return 1
         print(f"Updated #{args.id} to {status.title()}")
+    elif args.cmd == "edit":
+        try:
+            todos.edit(args.id, args.text)
+        except KeyError:
+            print(f"No item #{args.id}")
+            return 1
+        print(f"Edited #{args.id}")
     elif args.cmd == "priority":
         try:
             todos.set_priority(args.id)
