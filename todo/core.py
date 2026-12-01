@@ -28,6 +28,9 @@ class TodoList:
         )
 
     def add(self, text):
+        for item in self.items:
+            if item["text"] == text:
+                raise ValueError(f"Duplicate item (ID: {item['id']})")
         item = {"id": self._next_id, "text": text, "done": False}
         self._next_id += 1
         self.items.append(item)

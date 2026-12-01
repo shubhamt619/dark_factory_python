@@ -35,7 +35,11 @@ def main(argv=None):
 
     todos = TodoList(args.file)
     if args.cmd == "add":
-        print(f"Added #{todos.add(args.text)['id']}")
+        try:
+            print(f"Added #{todos.add(args.text)['id']}")
+        except ValueError:
+            print("Error: Duplicate item")
+            return 1
     elif args.cmd == "done":
         try:
             todos.complete(args.id)
