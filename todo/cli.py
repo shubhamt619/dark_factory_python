@@ -16,6 +16,8 @@ def main(argv=None):
     list_parser = sub.add_parser("list")
     list_parser.add_argument("--pending", action="store_true")
     list_parser.add_argument("--done", action="store_true")
+    search_parser = sub.add_parser("search")
+    search_parser.add_argument("query")
     args = parser.parse_args(argv)
 
     todos = TodoList(args.file)
@@ -35,6 +37,15 @@ def main(argv=None):
             print(f"No item #{args.id}")
             return 1
         print(f"Deleted #{args.id}")
+    elif args.cmd == "search":
+        matches = todos.search(args.query)
+        if not matches:
+            print("No matches")
+            return 1
+        for item in matches:
+            mark = "x" if item["done"] else " "
+            print(f"[{mark}] {item['id']}. {item['text']}")
+        return 0
     else:
         items = todos.list()
         if args.pending:
