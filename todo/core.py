@@ -91,3 +91,9 @@ class TodoList:
     def search(self, query):
         q = query.lower()
         return [item for item in self.items if q in item["text"].lower()]
+
+    def clear(self):
+        count = len(self.items)
+        self.items = []
+        self._save()
+        return count
