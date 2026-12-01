@@ -89,7 +89,7 @@ class TodoList:
         raise KeyError(item_id)
 
     def list(self):
-        return list(self.items)
+        return sorted(self.items, key=lambda i: i["id"])
 
     def search(self, query):
         q = query.lower()
