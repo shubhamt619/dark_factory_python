@@ -18,6 +18,9 @@ def main(argv=None):
     list_parser.add_argument("--done", action="store_true")
     search_parser = sub.add_parser("search")
     search_parser.add_argument("query")
+    update = sub.add_parser("update")
+    update.add_argument("id", type=int)
+    update.add_argument("status")
     args = parser.parse_args(argv)
 
     todos = TodoList(args.file)
@@ -46,6 +49,19 @@ def main(argv=None):
             mark = "x" if item["done"] else " "
             print(f"[{mark}] {item['id']}. {item['text']}")
         return 0
+    elif args.cmd == "update":
+        try:
+            status = args.status
+            # Normalize status to title case for storage
+            normalized_status = status.title()
+            todos.update_status(args.id, normalized_status)
+        except ValueError as e:
+            print(str(e))
+            return 1
+        except KeyError:
+            print(f"No item #{args.id}")
+            return 1
+        print(f"Updated #{args.id} to {status.title()}")
     else:
         items = todos.list()
         if args.pending:
