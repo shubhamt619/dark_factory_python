@@ -12,16 +12,20 @@ class TodoList:
             data = json.loads(self.path.read_text())
             if isinstance(data, dict):
                 self.items = data.get("items", [])
-                self._next_id = data.get("next_id", 1)
-            else:
+                self._next_id = data.get("next_id", self._compute_next_id())
+            elif isinstance(data, list):
                 self.items = data
-            if self.items:
-                self._next_id = max(self._next_id, max(item["id"] for item in self.items) + 1)
-            else:
-                self._next_id = max(self._next_id, 1)
+                self._next_id = self._compute_next_id()
+
+    def _compute_next_id(self):
+        if self.items:
+            return max(item["id"] for item in self.items) + 1
+        return 1
 
     def _save(self):
-        self.path.write_text(json.dumps({"items": self.items, "next_id": self._next_id}, indent=2))
+        self.path.write_text(
+            json.dumps({"items": self.items, "next_id": self._next_id}, indent=2)
+        )
 
     def add(self, text):
         item = {"id": self._next_id, "text": text, "done": False}
