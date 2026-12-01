@@ -59,6 +59,17 @@ OpenAI-compatible endpoint), change `base_url`, `model` and `api_key_env`.
 Exit codes: 0 ok or nothing to do, 1 error or implementation failed, 2 dirty tree, 3 stopped,
 4 another run holds the lock.
 
+## Measuring runs
+
+```
+python -m factory.report            # every run: merged / failed, time, model calls, tokens
+python -m factory.report --last 5   # only the newest 5
+```
+
+Prints one line per run (outcome, duration, calls, tokens, implementer attempts, the reviewer's
+verdicts) and totals. To run several cycles unattended: `for i in 1 2 3 4 5; do python -m factory.run --once || break; done`.
+When no spec is left to do, the spec agent drafts a new one each cycle.
+
 ## Web UI
 
 ```
