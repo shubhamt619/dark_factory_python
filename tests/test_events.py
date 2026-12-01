@@ -143,3 +143,19 @@ def test_run_once_records_a_merged_run(state_dir, monkeypatch):
             stages[e["node"]] = e["status"]
     assert stages == {"spec": "ok", "review": "ok", "pr": "ok", "ci": "ok", "merge": "ok"}
     assert events.lock_holder() is None  # released at the end of the run
+
+
+def test_start_run_reports_a_run_that_dies_before_recording(state_dir, monkeypatch):
+    monkeypatch.setattr(server, "LAUNCH_LOG", state_dir / "launcher.log")
+    monkeypatch.setattr(server, "REPO_ROOT", state_dir)
+    monkeypatch.setattr(server, "paused", lambda cfg: False)
+    monkeypatch.setattr(server.git_ops, "is_clean", lambda: True)
+
+    def fake_popen(cmd, **kw):
+        kw["stdout"].write("[factory] error: git pull failed\n")
+        kw["stdout"].flush()
+        return SimpleNamespace(pid=1, returncode=1, poll=lambda: 1)
+
+    monkeypatch.setattr(server.subprocess, "Popen", fake_popen)
+    code, body = server.start_run()
+    assert code == 500 and "git pull failed" in body["error"]

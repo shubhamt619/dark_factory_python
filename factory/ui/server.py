@@ -178,15 +178,22 @@ def start_run() -> tuple[int, dict]:
         log = LAUNCH_LOG.open("a")
         log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} run started from the UI\n")
         log.flush()
+        before = set(events.RUNS_DIR.glob("*.jsonl")) if events.RUNS_DIR.exists() else set()
         proc = subprocess.Popen(
             [sys.executable, "-m", "factory.run", "--once"], cwd=REPO_ROOT,
             stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
         )
-        # Wait briefly so the next poll already shows the run (or its refusal).
-        for _ in range(20):
-            if events.lock_holder() or proc.poll() is not None:
+        # Wait until the run shows up (a new event file) or the process dies. A run that exits
+        # before it records anything (dirty tree, git pull failure, ...) must not look like success.
+        for _ in range(150):
+            started = events.RUNS_DIR.exists() and set(events.RUNS_DIR.glob("*.jsonl")) - before
+            if started or proc.poll() is not None:
                 break
             time.sleep(0.1)
+        if not (started or proc.poll() is None):
+            tail = [ln for ln in LAUNCH_LOG.read_text(errors="replace").splitlines() if ln.strip()][-6:]
+            return 500, {"error": f"The run exited right away (code {proc.returncode}): "
+                                  + " | ".join(tail)[-600:]}
     return 202, {"pid": proc.pid}
 
 
