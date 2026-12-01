@@ -52,3 +52,7 @@ class TodoList:
 
     def list(self):
         return list(self.items)
+
+    def search(self, query):
+        q = query.lower()
+        return [item for item in self.items if q in item["text"].lower()]
