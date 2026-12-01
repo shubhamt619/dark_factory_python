@@ -13,7 +13,9 @@ def main(argv=None):
     done.add_argument("id", type=int)
     delete = sub.add_parser("delete")
     delete.add_argument("id", type=int)
-    sub.add_parser("list")
+    list_parser = sub.add_parser("list")
+    list_parser.add_argument("--pending", action="store_true")
+    list_parser.add_argument("--done", action="store_true")
     args = parser.parse_args(argv)
 
     todos = TodoList(args.file)
@@ -34,7 +36,12 @@ def main(argv=None):
             return 1
         print(f"Deleted #{args.id}")
     else:
-        for item in todos.list():
+        items = todos.list()
+        if args.pending:
+            items = [i for i in items if not i["done"]]
+        elif args.done:
+            items = [i for i in items if i["done"]]
+        for item in items:
             mark = "x" if item["done"] else " "
             print(f"[{mark}] {item['id']}. {item['text']}")
     return 0

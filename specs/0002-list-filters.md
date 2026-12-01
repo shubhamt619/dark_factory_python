@@ -1,5 +1,5 @@
 # List filters
-Status: todo
+Status: done
 
 ## Goal
 Let users show only pending or only completed items.
