@@ -49,7 +49,19 @@ class Config:
         return os.environ.get(self.api_key_env) or None
 
 
+def load_dotenv(path: Path = REPO_ROOT / ".env"):
+    """Load KEY=value lines from the repo's .env (gitignored); real env vars win."""
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, val = line.removeprefix("export ").split("=", 1)
+            os.environ.setdefault(key.strip(), val.strip().strip("'\""))
+
+
 def load_config() -> Config:
+    load_dotenv()
     cfg = Config()
     if CONFIG_FILE.exists():
         data = tomllib.loads(CONFIG_FILE.read_text())

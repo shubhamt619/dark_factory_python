@@ -39,8 +39,9 @@ Settings come from the defaults in `config.py`, then `factory/config.toml`, then
 | `FACTORY_MAX_ATTEMPTS` | implementer retries |
 | `FACTORY_BASE_BRANCH`, `FACTORY_TEST_COMMAND` | git base branch, test command |
 
-The API key never goes in the config file. Export it instead, for example
-`export OMLX_API_KEY=...`. To use another model later (such as Sonnet behind an
+The API key never goes in the config file. Put it in a `.env` file in the repo root
+(gitignored), as a line like `OMLX_API_KEY=your-key`, or export it in your shell. A variable
+already set in the environment takes precedence over `.env`. To use another model later (such as Sonnet behind an
 OpenAI-compatible endpoint), change `base_url`, `model` and `api_key_env`.
 
 ## Safety
