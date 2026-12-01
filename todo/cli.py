@@ -30,6 +30,7 @@ def main(argv=None):
     edit = sub.add_parser("edit")
     edit.add_argument("id", type=int)
     edit.add_argument("text")
+    sub.add_parser("clear")
     args = parser.parse_args(argv)
 
     todos = TodoList(args.file)
@@ -92,6 +93,12 @@ def main(argv=None):
             print(f"No item #{args.id}")
             return 1
         print(f"Prioritized #{args.id}")
+    elif args.cmd == "clear":
+        count = todos.clear()
+        if count == 0:
+            print("No items to clear")
+        else:
+            print(f"Cleared #{count} items")
     else:
         items = todos.list()
         if getattr(args, 'pending', False):
