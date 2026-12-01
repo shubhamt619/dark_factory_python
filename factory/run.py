@@ -28,14 +28,15 @@ def discard_branch(base: str, branch: str):
     git("branch", "-D", branch, check=False)
 
 
-def review_stage(llm, spec, cfg, model, budget):
+def review_stage(llm, spec, cfg, model, budget, previous=None):
     events.stage("review", "running", detail=f"{model} reviewing the diff")
-    review = agents.reviewer(llm, spec, git_ops.diff(cfg.base_branch))
+    review = agents.reviewer(llm, spec, git_ops.diff(cfg.base_branch), previous=previous)
     log(f"reviewer verdict: {review.verdict}")
     print(review.markdown(model))
     events.stage("review", "ok" if review.verdict == "approve" else "fail",
                  detail="approved" if review.verdict == "approve" else "changes requested",
                  verdict=review.verdict, summary=review.summary, comments=review.comments,
+                 notes=getattr(review, "notes", []),
                  model=model, budget=events.budget_dict(budget))
     return review
 
@@ -185,7 +186,7 @@ def _run_once(cfg, push: bool) -> int:
         result.files = sorted(set(result.files) | set(fix.files))
         events.stage("implement", "ok", detail=f"revision {round_} done",
                      budget=events.budget_dict(budget))
-        review = review_stage(llm, spec, cfg, model, budget)
+        review = review_stage(llm, spec, cfg, model, budget, previous=review)
 
     if not push:
         log(f"--no-push: leaving branch {branch} local")

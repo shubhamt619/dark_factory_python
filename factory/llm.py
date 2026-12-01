@@ -75,7 +75,8 @@ class LLM:
             raise RuntimeError(f"model {self.model!r} not served; available: {models}")
         return self.model
 
-    def chat(self, system: str, user: str, label: str = "llm") -> str:
+    def chat(self, system: str, user: str, label: str = "llm",
+             temperature: float | None = None) -> str:
         if paused(self.cfg):
             raise FactoryStop("kill switch is on")
         self.budget.check()
@@ -85,7 +86,7 @@ class LLM:
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
-            "temperature": self.cfg.temperature,
+            "temperature": self.cfg.temperature if temperature is None else temperature,
             "max_tokens": self.cfg.max_output_tokens,
         }
         if not self.cfg.thinking:
