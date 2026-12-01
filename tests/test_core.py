@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from todo.core import TodoList
@@ -24,3 +26,54 @@ def test_persistence(tmp_path):
     path = tmp_path / "t.json"
     TodoList(path).add("persist me")
     assert TodoList(path).list()[0]["text"] == "persist me"
+
+
+def test_delete_removes_item(tmp_path):
+    todos = TodoList(tmp_path / "t.json")
+    todos.add("a")
+    todos.add("b")
+    todos.delete(1)
+    assert [i["id"] for i in todos.list()] == [2]
+
+
+def test_delete_persists(tmp_path):
+    path = tmp_path / "t.json"
+    todos = TodoList(path)
+    todos.add("a")
+    todos.add("b")
+    todos.delete(1)
+    assert [i["id"] for i in TodoList(path).list()] == [2]
+
+
+def test_delete_unknown_raises(tmp_path):
+    todos = TodoList(tmp_path / "t.json")
+    todos.add("a")
+    with pytest.raises(KeyError):
+        todos.delete(99)
+
+
+def test_ids_not_reused_after_delete(tmp_path):
+    todos = TodoList(tmp_path / "t.json")
+    todos.add("a")
+    todos.add("b")
+    todos.delete(2)
+    new = todos.add("c")
+    assert new["id"] == 3
+
+
+def test_ids_not_reused_across_reload(tmp_path):
+    path = tmp_path / "t.json"
+    todos = TodoList(path)
+    todos.add("a")
+    todos.add("b")
+    todos.delete(2)
+    new = TodoList(path).add("c")
+    assert new["id"] == 3
+
+
+def test_legacy_bare_list_no_id_collision(tmp_path):
+    path = tmp_path / "t.json"
+    path.write_text(json.dumps([{"id": 1, "text": "old", "done": False}]))
+    todos = TodoList(path)
+    new = todos.add("new")
+    assert new["id"] == 2
