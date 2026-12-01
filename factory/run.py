@@ -244,7 +244,12 @@ def run_once(push: bool = True, spec_file: str | None = None) -> int:
         git_ops.run("git", "reset", "--hard", check=False)
         git("checkout", cfg.base_branch, check=False)
 
-    spec = agents.spec_agent(llm, spec_file)
+    try:
+        spec = agents.spec_agent(llm, spec_file)
+    except agents.NoNewSpec as e:
+        log(str(e))
+        events.end_run("noop", str(e))
+        return 0
     log(f"spec: {spec.path.name} ({spec.title})")
     if git_ops.has_gh():
         pending = git_ops.open_pr_for(spec.branch)
