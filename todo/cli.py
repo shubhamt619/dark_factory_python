@@ -17,6 +17,9 @@ def main(argv=None):
     delete.add_argument("id", type=int)
     priority = sub.add_parser("priority")
     priority.add_argument("id", type=int)
+    edit = sub.add_parser("edit")
+    edit.add_argument("id", type=int)
+    edit.add_argument("text")
     list_parser = sub.add_parser("list")
     list_parser.add_argument("--pending", action="store_true")
     list_parser.add_argument("--done", action="store_true")
@@ -56,6 +59,13 @@ def main(argv=None):
             print(f"No item #{args.id}")
             return 1
         print(f"Prioritized #{args.id}")
+    elif args.cmd == "edit":
+        try:
+            todos.edit(args.id, args.text)
+        except KeyError:
+            print(f"No item #{args.id}")
+            return 1
+        print(f"Edited #{args.id}")
     elif args.cmd == "search":
         matches = todos.search(args.query)
         if not matches:

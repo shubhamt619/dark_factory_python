@@ -144,3 +144,28 @@ def test_uncomplete_preserves_id(tmp_path):
     todos.complete(1)
     result = todos.uncomplete(1)
     assert result["id"] == 1
+
+
+def test_edit_updates_text_and_persists(tmp_path):
+    path = tmp_path / "t.json"
+    todos = TodoList(path)
+    todos.add("old text")
+    todos.edit(1, "new text")
+    reloaded = TodoList(path)
+    assert reloaded.list()[0]["text"] == "new text"
+
+
+def test_edit_missing_raises(tmp_path):
+    todos = TodoList(tmp_path / "t.json")
+    todos.add("a")
+    with pytest.raises(KeyError):
+        todos.edit(99, "new")
+
+
+def test_edit_preserves_id_and_done(tmp_path):
+    todos = TodoList(tmp_path / "t.json")
+    todos.add("a")
+    todos.complete(1)
+    result = todos.edit(1, "b")
+    assert result["id"] == 1
+    assert result["done"] is True

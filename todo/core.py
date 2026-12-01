@@ -66,6 +66,14 @@ class TodoList:
                 return item
         raise KeyError(item_id)
 
+    def edit(self, item_id, new_text):
+        for item in self.items:
+            if item["id"] == item_id:
+                item["text"] = new_text
+                self._save()
+                return item
+        raise KeyError(item_id)
+
     def list(self):
         return list(self.items)
 
