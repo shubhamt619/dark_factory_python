@@ -21,6 +21,7 @@ ENV_MAP = {
     "FACTORY_BASE_BRANCH": "base_branch",
     "FACTORY_STREAM": "stream",
     "FACTORY_THINKING": "thinking",
+    "FACTORY_AUTO_MERGE": "auto_merge",
 }
 
 
@@ -48,6 +49,10 @@ class Config:
     # Times the implementer may revise after the reviewer requests changes.
     review_rounds: int = 1
     base_branch: str = "main"
+    # Squash-merge the PR when the reviewer approves and CI is green.
+    auto_merge: bool = True
+    # Seconds to wait for CI checks to finish before giving up (PR stays open).
+    ci_timeout: int = 600
     # Quality gate, run in order; mirrors CI (.github/workflows/ci.yml).
     # `ruff check --fix` auto-fixes what it can and fails only on what remains.
     checks: tuple = ("python -m ruff check --fix todo tests", "python -m pytest -q")

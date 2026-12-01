@@ -15,5 +15,7 @@ max_attempts = 3        # implementer retries when tests fail
 review_rounds = 1       # implementer revisions after the reviewer requests changes
 
 base_branch = "main"
+auto_merge = true       # squash-merge when the reviewer approves AND CI is green
+ci_timeout = 600        # seconds to wait for CI before leaving the PR open
 # Quality gate, in order (mirrors CI). Failures go back to the implementer.
 checks = ["python -m ruff check --fix todo tests", "python -m pytest -q"]

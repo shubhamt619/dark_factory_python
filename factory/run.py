@@ -1,7 +1,8 @@
 """Entry point: python -m factory.run --once
 
 One iteration: pick (or draft) a spec -> implement on a branch with tests -> open a PR ->
-review the PR diff. Never merges.
+review the PR diff. With auto_merge on, squash-merges only when the reviewer approves
+and CI is green; otherwise the PR stays open for a human.
 """
 from __future__ import annotations
 
@@ -24,6 +25,31 @@ def discard_branch(base: str, branch: str):
     git("clean", "-fd", "--", "todo", "tests", "specs")
     git("checkout", base)
     git("branch", "-D", branch, check=False)
+
+
+def maybe_merge(cfg, pr: str, verdict: str):
+    """Merge only when the reviewer approved and CI passed; otherwise leave the PR open."""
+    if not cfg.auto_merge:
+        log("auto_merge is off; leaving the PR for a human")
+        return
+    if verdict != "approve":
+        log("reviewer did not approve; leaving the PR open")
+        return
+    if paused(cfg):
+        log("kill switch is on; not merging")
+        return
+    log(f"waiting up to {cfg.ci_timeout}s for CI")
+    status = git_ops.wait_for_checks(pr, cfg.ci_timeout)
+    if status != "pass":
+        log(f"CI status is '{status}'; not merging")
+        git_ops.run("gh", "pr", "comment", pr, "--body",
+                    f"Factory did not auto-merge: CI status was `{status}`.", check=False)
+        return
+    merged = git_ops.run("gh", "pr", "merge", pr, "--squash", "--delete-branch", check=False)
+    if merged.returncode == 0:
+        log("CI green and reviewer approved: merged")
+    else:
+        log(f"merge failed: {(merged.stderr or merged.stdout).strip()[-300:]}")
 
 
 def run_once(push: bool = True) -> int:
@@ -111,6 +137,7 @@ def run_once(push: bool = True) -> int:
                              branch, "--title", spec.title, "--body", body).stdout.strip()
             log(f"opened PR {pr}")
             git_ops.run("gh", "pr", "comment", pr, "--body", review.markdown(model), check=False)
+            maybe_merge(cfg, pr, review.verdict)
         else:
             log("gh not available/authenticated; open the PR here: "
                 + git_ops.remote_compare_url(branch, cfg.base_branch))

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import time
 
 from factory.config import REPO_ROOT
 
@@ -64,3 +65,24 @@ def remote_compare_url(branch: str, base: str) -> str:
     if url.startswith("git@github.com:"):
         url = "https://github.com/" + url.split(":", 1)[1]
     return f"{url}/compare/{base}...{branch}?expand=1"
+
+
+def wait_for_checks(pr: str, timeout: int) -> str:
+    """Wait for the PR's CI checks. Returns "pass", "fail", "none" or "timeout"."""
+    deadline = time.time() + timeout
+    seen = False
+    while time.time() < deadline:
+        proc = run("gh", "pr", "checks", pr, "--json", "bucket", "--jq",
+                   "[.[].bucket] | join(\",\")", check=False)
+        buckets = [b for b in proc.stdout.strip().split(",") if b]
+        if buckets:
+            seen = True
+            if any(b in ("fail", "cancel") for b in buckets):
+                return "fail"
+            if all(b in ("pass", "skipping") for b in buckets):
+                return "pass"
+        elif seen or time.time() > deadline - timeout + 60:
+            # Checks vanished, or none were registered within a minute of opening the PR.
+            return "none"
+        time.sleep(10)
+    return "timeout"

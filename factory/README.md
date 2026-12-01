@@ -22,7 +22,7 @@ python -m factory.run --once --no-push   # same, but keep the branch local
    A PR is opened with `gh` when gh is installed and authenticated. Otherwise the compare
    URL is printed.
 4. **Reviewer**: reads the PR diff and returns `approve` or `request_changes`. The verdict is
-   posted as a PR comment. Nothing is ever merged.
+   posted as a PR comment. It merges only when `auto_merge` is on, the reviewer approves, and CI is green; otherwise the PR stays open.
 
 The loop refuses to run on a dirty working tree. It starts from `base_branch` and returns
 there when it finishes.
