@@ -89,11 +89,17 @@ class ImplResult:
 
 
 def run_tests(cfg: Config) -> tuple[bool, str]:
-    cmd = shlex.split(cfg.test_command)
-    if cmd and cmd[0] in ("python", "python3"):
-        cmd[0] = sys.executable
-    proc = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True, timeout=300, check=False)
-    return proc.returncode == 0, (proc.stdout + proc.stderr)[-6000:]
+    """Run each quality check in order (same gate as CI); stop at the first failure."""
+    for command in cfg.checks:
+        cmd = shlex.split(command)
+        if cmd and cmd[0] in ("python", "python3"):
+            cmd[0] = sys.executable
+        proc = subprocess.run(
+            cmd, cwd=REPO_ROOT, capture_output=True, text=True, timeout=300, check=False
+        )
+        if proc.returncode != 0:
+            return False, f"$ {command}\n{proc.stdout}{proc.stderr}"[-6000:]
+    return True, ""
 
 
 def apply_files(reply: str, cfg: Config) -> list[str]:
