@@ -66,6 +66,17 @@ class TodoList:
                 return item
         raise KeyError(item_id)
 
+    def update_status(self, item_id, status):
+        valid_statuses = {"Added", "In Progress", "Completed"}
+        if status not in valid_statuses:
+            raise ValueError(f"Invalid status: {status}")
+        for item in self.items:
+            if item["id"] == item_id:
+                item["status"] = status
+                self._save()
+                return item
+        raise KeyError(item_id)
+
     def list(self):
         return list(self.items)
 
