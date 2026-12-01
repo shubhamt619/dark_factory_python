@@ -28,6 +28,37 @@ def is_clean(ignore: tuple[str, ...] = ("specs/",)) -> bool:
     return True
 
 
+def snapshot_specs() -> dict[str, str]:
+    """Spec files changed but not committed: written by the dashboard or edited by hand."""
+    kept = {}
+    status = run("git", "status", "--porcelain", "--untracked-files=all", "--", "specs")
+    for line in status.stdout.splitlines():
+        rel = line[3:].strip('"')
+        path = REPO_ROOT / rel
+        if path.is_file():
+            kept[rel] = path.read_text()
+    return kept
+
+
+def restore_specs(kept: dict[str, str]):
+    for rel, text in kept.items():
+        (REPO_ROOT / rel).write_text(text)
+
+
+def is_ancestor(ancestor: str, descendant: str = "HEAD") -> bool:
+    return run("git", "merge-base", "--is-ancestor", ancestor, descendant,
+               check=False).returncode == 0
+
+
+def fetch(*refs: str) -> bool:
+    return run("git", "fetch", "-q", "origin", *refs, check=False).returncode == 0
+
+
+def behind(base: str) -> bool:
+    """True if origin/<base> has commits the current branch lacks (after a fetch)."""
+    return fetch(base) and not is_ancestor(f"origin/{base}")
+
+
 def current_branch() -> str:
     return git("rev-parse", "--abbrev-ref", "HEAD")
 
@@ -93,3 +124,27 @@ def wait_for_checks(pr: str, timeout: int) -> str:
             return "none"
         time.sleep(10)
     return "timeout"
+
+
+def in_flight() -> list[dict]:
+    """Open factory PRs: work that is not on the base branch yet. [{number, title, branch}]."""
+    out = run("gh", "pr", "list", "--state", "open", "--json", "number,title,headRefName",
+              check=False).stdout
+    try:
+        prs = json.loads(out or "[]")
+    except json.JSONDecodeError:
+        return []
+    return [{"number": p["number"], "title": p["title"], "branch": p["headRefName"]}
+            for p in prs if p["headRefName"].startswith("factory/")]
+
+
+def claimed_spec_numbers() -> list[int]:
+    """Spec numbers already used by factory branches on the remote (open or unmerged), so
+    that two runs never both create spec 0004."""
+    out = git("ls-remote", "--heads", "origin", "factory/*", check=False)
+    numbers = []
+    for line in out.splitlines():
+        ref = line.split("\t")[-1].removeprefix("refs/heads/factory/")
+        if ref[:4].isdigit():
+            numbers.append(int(ref[:4]))
+    return numbers

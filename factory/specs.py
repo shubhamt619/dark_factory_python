@@ -55,9 +55,9 @@ def next_todo() -> Spec | None:
     return next((s for s in all_specs() if s.status == "todo"), None)
 
 
-def next_number() -> int:
-    specs = all_specs()
-    return (specs[-1].number + 1) if specs else 1
+def next_number(taken: tuple[int, ...] | list[int] = ()) -> int:
+    """Next free spec number, skipping numbers already claimed elsewhere (open PR branches)."""
+    return max([s.number for s in all_specs()] + list(taken), default=0) + 1
 
 
 def slugify(title: str) -> str:

@@ -91,6 +91,7 @@ def parse_reply(reply: str, pinned: str | None) -> Draft:
 def draft_spec(llm: LLM, request: str, pinned: str | None = None) -> Draft:
     all_specs = specs.all_specs()
     listing = "\n\n".join(f"--- {s.path.name}\n{s.text.strip()}" for s in all_specs) or "(none yet)"
+    listing += agents.in_flight_note()
     prompt = (f"Existing specs:\n\n{listing}\n\nCurrent code:\n\n{agents.repo_snapshot(('todo',))}\n\n"
               f"Request from the user:\n{request.strip()}\n")
     if pinned:
