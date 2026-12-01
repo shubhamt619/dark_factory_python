@@ -100,7 +100,7 @@ class LLM:
         tokens = usage.get("total_tokens") or (len(system) + len(user) + len(text)) // 4
         self.budget.record(tokens)
         # Reasoning models may inline their chain of thought.
-        return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+        return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
 
     def _stream(self, body: dict, label: str) -> tuple[str, dict]:
         """Stream the reply over SSE, printing a live progress line to stderr."""

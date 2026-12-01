@@ -9,7 +9,7 @@ from factory.config import REPO_ROOT
 
 SPECS_DIR = REPO_ROOT / "specs"
 SPEC_RE = re.compile(r"^(\d{4})-([a-z0-9-]+)\.md$")
-STATUS_RE = re.compile(r"^Status:[ \t]*(\S+)[ \t]*$", re.M)
+STATUS_RE = re.compile(r"^Status:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 
 
 @dataclass
