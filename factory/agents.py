@@ -44,8 +44,10 @@ The change must be small (one feature, a few dozen lines) and must not duplicate
 
 def spec_agent(llm: LLM) -> specs.Spec:
     """Return the lowest-numbered todo spec, drafting a new one if none is left."""
+    events.stage("spec", "running")
     spec = specs.next_todo()
     if spec:
+        _spec_event(spec, drafted=False)
         return spec
     existing = "\n\n".join(s.text for s in specs.all_specs())
     text = llm.chat(
@@ -61,7 +63,14 @@ def spec_agent(llm: LLM) -> specs.Spec:
     number = specs.next_number()
     path = specs.SPECS_DIR / f"{number:04d}-{specs.slugify(title)}.md"
     path.write_text(text)
-    return specs.Spec(path, number, specs.slugify(title), text)
+    spec = specs.Spec(path, number, specs.slugify(title), text)
+    _spec_event(spec, drafted=True)
+    return spec
+
+
+def _spec_event(spec: specs.Spec, drafted: bool):
+    events.stage("spec", "ok", number=spec.number, title=spec.title, file=spec.path.name,
+                 text=spec.text, drafted=drafted)
 
 
 # --------------------------------------------------------------------------- implementer
@@ -90,7 +99,7 @@ class ImplResult:
 
 def run_tests(cfg: Config) -> tuple[bool, str]:
     """Run each quality check in order (same gate as CI); stop at the first failure."""
-    events.stage("checks", "running")
+    summary = []
     for command in cfg.checks:
         cmd = shlex.split(command)
         if cmd and cmd[0] in ("python", "python3"):
@@ -99,10 +108,14 @@ def run_tests(cfg: Config) -> tuple[bool, str]:
             cmd, cwd=REPO_ROOT, capture_output=True, text=True, timeout=300, check=False
         )
         if proc.returncode != 0:
-            events.stage("checks", "fail", detail=command)
             return False, f"$ {command}\n{proc.stdout}{proc.stderr}"[-6000:]
-    events.stage("checks", "ok", detail=f"{len(cfg.checks)} checks passed")
-    return True, ""
+        summary.append(f"$ {command}\n" + _last_line(proc.stdout + proc.stderr))
+    return True, "\n".join(summary)
+
+
+def _last_line(text: str) -> str:
+    lines = [line for line in text.strip().splitlines() if line.strip()]
+    return lines[-1] if lines else "ok"
 
 
 def apply_files(reply: str, cfg: Config) -> list[str]:
@@ -121,25 +134,32 @@ def apply_files(reply: str, cfg: Config) -> list[str]:
     return written
 
 
-def implementer(llm: LLM, cfg: Config, spec: specs.Spec, feedback: str = "") -> ImplResult:
+def implementer(
+    llm: LLM, cfg: Config, spec: specs.Spec, feedback: str = "", review_round: int = 0
+) -> ImplResult:
     """Write code + tests until pytest passes. `feedback` seeds the first attempt (e.g. a review)."""
     system = IMPL_SYSTEM.format(writable=", ".join(cfg.writable_paths))
     touched: set[str] = set()
     output = ""
     for attempt in range(1, cfg.max_attempts + 1):
         print(f"  implementer attempt {attempt}/{cfg.max_attempts}")
-        events.log(f"implementer attempt {attempt}/{cfg.max_attempts}")
         prompt = f"Spec ({spec.path.name}):\n\n{spec.text}\n\nCurrent code:\n\n{repo_snapshot()}"
         if feedback:
             prompt += f"\n\nYour previous attempt was rejected. Fix it.\n{feedback}"
+        meta = {"attempt": attempt, "max_attempts": cfg.max_attempts, "round": review_round}
+        events.stage("implement", "running", **meta, feedback=feedback[-3000:])
         reply = llm.chat(system, prompt, label="implementer")
         files = apply_files(reply, cfg)
         touched.update(files)
         if not files:
             feedback = "Your reply contained no valid === FILE: blocks."
             output = reply[-2000:]
+            events.stage("implement", "fail", **meta, error="Reply contained no file blocks.")
             continue
+        events.stage("implement", "ok", **meta, files=files)
+        events.stage("checks", "running", **meta, commands=list(cfg.checks))
         ok, output = run_tests(cfg)
+        events.stage("checks", "ok" if ok else "fail", **meta, output=output)
         print(f"  wrote {files}; tests {'passed' if ok else 'FAILED'}")
         if ok:
             return ImplResult(True, attempt, sorted(touched), output)

@@ -1,33 +1,80 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dark Factory</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2314171b'/%3E%3Cpath d='M6 17V9l4 3V9l4 3V7h4v10z' fill='%235b9cf6'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="/app.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dark Factory</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%2317191e'/%3E%3Cpath d='M4 11V6l3 2V6l3 2V5h2v6z' fill='%23e7e9ee'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect width="24" height="24" rx="6" class="brand-bg"/><path d="M6 17V9l4 3V9l4 3V7h4v10z" class="brand-mark"/></svg>
-    <span class="brand-name">Dark Factory</span>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12V6l3.2 2.1V6l3.2 2.1V4H13v8z"/></svg>
+      <span class="brand-name">Dark Factory</span>
+    </div>
+    <span class="divider"></span>
+    <div class="repo"><span id="repo">—</span><span class="chip mono" id="base-branch">main</span></div>
+    <div class="topbar-spacer"></div>
+    <div class="factory-state" id="factory-state"><span class="dot"></span><span class="label">Idle</span></div>
+    <button class="btn" id="pause-btn" type="button">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9M11 3.5v9"/></svg><span>Pause</span>
+    </button>
+    <button class="btn btn-primary" id="run-btn" type="button">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5l7 4.5-7 4.5z" class="fill"/></svg><span>Run once</span>
+    </button>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <section class="side-section runs">
+        <div class="side-head"><span>Runs</span><span class="count" id="run-count"></span></div>
+        <ol class="run-list" id="run-list"></ol>
+      </section>
+      <section class="side-section queue">
+        <div class="side-head"><span>Spec queue</span><span class="count" id="spec-count"></span></div>
+        <ol class="spec-list" id="spec-list"></ol>
+      </section>
+      <footer class="server" id="server">
+        <span class="dot"></span>
+        <div class="server-text"><span class="server-model" id="server-model">—</span><span class="server-url mono" id="server-url"></span></div>
+      </footer>
+    </aside>
+
+    <main class="stage">
+      <div class="run-header" id="run-header"></div>
+      <div class="canvas" id="canvas">
+        <div class="world" id="world">
+          <svg class="edges" id="edges"></svg>
+          <div class="nodes" id="nodes"></div>
+        </div>
+        <div class="empty" id="empty" hidden>
+          <div class="empty-card">
+            <div class="empty-title">No runs yet</div>
+            <p>The factory picks the next spec, implements it, runs the checks, reviews the diff and opens a pull request. Each step shows up here as it happens.</p>
+            <button class="btn btn-primary" type="button" data-action="run">Run once</button>
+          </div>
+        </div>
+        <div class="canvas-tools">
+          <button class="tool" type="button" id="zoom-out" title="Zoom out">−</button>
+          <span class="zoom mono" id="zoom-level">100%</span>
+          <button class="tool" type="button" id="zoom-in" title="Zoom in">+</button>
+          <button class="tool fit" type="button" id="zoom-fit" title="Fit to view">Fit</button>
+        </div>
+      </div>
+      <section class="activity" id="activity">
+        <button class="activity-head" type="button" id="activity-toggle">
+          <span>Activity</span><span class="count" id="log-count"></span>
+          <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg>
+        </button>
+        <ol class="log mono" id="log"></ol>
+      </section>
+    </main>
+
+    <aside class="inspector" id="inspector"></aside>
   </div>
-  <span class="sep"></span>
-  <span class="repo" id="repo"></span>
-  <span class="grow"></span>
-  <span class="chip" id="model-chip" title="Model"></span>
-  <span class="status-pill" id="factory-status"></span>
-  <button class="btn" id="pause-btn" type="button"></button>
-</header>
-<div class="banner" id="banner" hidden>The factory is paused. Runs that start will exit immediately, and nothing will be merged.</div>
-<div class="shell">
-  <aside class="rail" aria-label="Runs">
-    <div class="rail-head"><h2>Runs</h2><span class="count" id="run-count"></span></div>
-    <ul class="run-list" id="run-list"></ul>
-  </aside>
-  <main class="main" id="main"></main>
-</div>
-<script src="/app.js"></script>
+
+  <div class="toasts" id="toasts"></div>
+  <script src="/app.js"></script>
 </body>
 </html>
