@@ -4,8 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.11"
 
 [project.optional-dependencies]
-evidence = ["pillow"]
-dev = ["pytest", "ruff", "pillow"]
+evidence = ["pillow", "pyte"]
+dev = ["pytest", "ruff", "pillow", "pyte"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
