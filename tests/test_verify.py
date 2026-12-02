@@ -1,3 +1,5 @@
+import pytest
+
 from factory import verify
 
 SPEC = """# Clear command
@@ -70,10 +72,25 @@ def test_each_scenario_runs_in_its_own_fresh_folder():
     assert all(r.ok for r in verify.run_all(spec))
 
 
-def test_transcript_html_escapes_output():
-    r = verify.ScenarioResult("x", [verify.StepResult("todo add <b>", "<script>", 0, [])])
-    page = verify.transcript_html("spec", r)
-    assert "<script>" not in page and "&lt;script&gt;" in page
+def test_colored_output_is_split_into_colored_characters():
+    chars = verify.colored_chars("\x1b[32mok\x1b[0m!", "#fff")
+    assert [c for c, _ in chars] == list("ok!")
+    assert chars[0][1] == verify.ANSI_FG[32] and chars[2][1] == "#fff"
+
+
+def test_render_png_draws_a_file_without_launching_anything(monkeypatch, tmp_path):
+    pytest.importorskip("PIL")
+    monkeypatch.setattr(verify.subprocess, "run", lambda *a, **k: pytest.fail("launched a process"))
+    r = verify.ScenarioResult("x", [verify.StepResult("todo list", "\x1b[31mred\x1b[0m", 0, [])])
+    out = tmp_path / "shot.png"
+    assert verify.render_png("spec", r, out) and out.stat().st_size > 0
+
+
+def test_scenarios_run_without_the_users_secrets(monkeypatch, tmp_path):
+    monkeypatch.setenv("OMLX_API_KEY", "secret")
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    env = verify.scenario_env(str(tmp_path))
+    assert "OMLX_API_KEY" not in env and "GH_TOKEN" not in env and env["HOME"] == str(tmp_path)
 
 
 def test_evidence_markdown_embeds_screenshots(monkeypatch, tmp_path):
