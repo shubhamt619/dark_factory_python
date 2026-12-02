@@ -113,3 +113,10 @@ def test_escape_codes_in_expectations_are_decoded():
     assert verify.matches(r"\e[32m[x]", out, plain)
     assert verify.matches("[x] 1. Buy milk", out, plain)       # plain text matches colored output
     assert not verify.matches(r"\033[31m[x]", out, plain)      # wrong color does not
+
+
+def test_pyte_lays_out_carriage_returns_and_colors():
+    pytest.importorskip("pyte")
+    rows = verify.terminal_rows("loading\rdone!!\n\x1b[32mok\x1b[0m", "#fff", 40)
+    assert "".join(c for c, _ in rows[0]).startswith("done!!")
+    assert rows[1][0] == ("o", verify.ANSI_FG[32])
