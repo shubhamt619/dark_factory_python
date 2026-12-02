@@ -45,6 +45,7 @@ scenario, and item ids restart at #1. Add the items each scenario needs inside t
 Write terminal escape codes as `\\033[32m` (they are decoded before matching); text without
 escape codes also matches colored output.
 
+Do not revise a spec with `Status: rejected` unless the user asks for that feature again.
 Keep it to one small feature. Do not write code. Do not contradict existing behaviour unless
 the user asks for that."""
 

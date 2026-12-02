@@ -383,6 +383,8 @@ function dotClass(status) {
   return { running: "running", ok: "ok", fail: "fail", stopped: "stopped", interrupted: "interrupted", noop: "noop" }[status] || "";
 }
 
+const SPEC_STATUS = { todo: "To do", done: "Done", rejected: "Rejected" };
+
 function renderSidebar() {
   const st = S.state;
   $("run-count").textContent = st.runs.length || "";
@@ -400,10 +402,18 @@ function renderSidebar() {
 
   const nextTodo = st.specs.find((s) => s.status === "todo");
   $("spec-count").textContent = `${st.specs.filter((s) => s.status === "todo").length} to do`;
-  $("spec-list").innerHTML = (typeof queueHtml === "function" ? queueHtml(st.queue || []) : "") + st.specs.map((s) => {
-    const tag = s === nextTodo ? '<span class="tag next">Next</span>' : `<span class="tag ${esc(s.status)}">${s.status === "done" ? "Done" : "To do"}</span>`;
-    return `<li class="spec-item ${esc(s.status)}"><span class="num mono">${String(s.number).padStart(4, "0")}</span><span class="title">${esc(s.title)}</span>${tag}</li>`;
+  const specHtml = (typeof queueHtml === "function" ? queueHtml(st.queue || []) : "") + st.specs.map((s) => {
+    const next = s === nextTodo ? '<span class="tag next">Next</span>' : "";
+    const opts = Object.entries(SPEC_STATUS).map(([v, t]) => `<option value="${v}"${v === s.status ? " selected" : ""}>${t}</option>`).join("");
+    const unknown = SPEC_STATUS[s.status] ? "" : `<option value="" selected disabled>${esc(s.status || "No status")}</option>`;
+    return `<li class="spec-item ${esc(s.status)}"><span class="num mono">${String(s.number).padStart(4, "0")}</span><span class="title" title="${esc(s.title)}">${esc(s.title)}</span><span class="spec-end">${next}<select class="spec-status ${esc(s.status)}" data-spec-status="${esc(s.file)}" aria-label="Status of spec ${Number(s.number)}">${unknown}${opts}</select></span></li>`;
   }).join("");
+  // Redraw only on a change, and never under an open dropdown.
+  const list = $("spec-list");
+  if (specHtml !== S.specHtml && !document.activeElement?.matches?.("select[data-spec-status]")) {
+    S.specHtml = specHtml;
+    list.innerHTML = specHtml;
+  }
 
   const srv = st.server;
   $("server").className = `server ${srv.ok ? "ok" : "down"}`;
@@ -665,6 +675,19 @@ function render() {
   $("empty").hidden = S.state.runs.length > 0;
   if (typeof renderIssues === "function") renderIssues();
 }
+
+document.addEventListener("change", async (e) => {
+  const sel = e.target.closest?.("select[data-spec-status]");
+  if (!sel) return;
+  const status = sel.value;
+  sel.blur();
+  try {
+    await api("/api/specs/status", { file: sel.dataset.specStatus, status });
+    toast(`Status set to ${SPEC_STATUS[status]}.`);
+  } catch (err) { toast(err.message, true); }
+  S.specHtml = null;   // show the real status again, also after an error
+  poll();
+});
 
 async function api(path, body) {
   const opts = body === undefined ? {} : {

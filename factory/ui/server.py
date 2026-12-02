@@ -52,6 +52,21 @@ def get_issues() -> issues.Issues:
     return _issues
 
 
+def set_spec_status(name: str, status: str) -> dict:
+    """Change a spec's status in specs/. The next run commits it, like any saved spec."""
+    spec = specs.get(name)
+    if spec is None:
+        raise ValueError("That spec does not exist.")
+    if status not in specs.STATUSES:
+        raise ValueError("Unknown status.")
+    if events.lock_holder():
+        raise ValueError("A run is in progress. Change the status when it has finished.")
+    if any(q["file"] == name and q["state"] in ("queued", "running") for q in get_jobs().snapshot()):
+        raise ValueError("This spec is in the queue. Cancel it there first.")
+    spec.set_status(status)
+    return {"file": name, "status": status}
+
+
 def read_events(path: Path) -> list[dict]:
     out = []
     try:
@@ -310,6 +325,8 @@ class Handler(BaseHTTPRequestHandler):
                 item = get_jobs().enqueue(str(body.get("action", "")), body.get("file") or None,
                                           str(body.get("text", "")), bool(body.get("run")))
                 return self._json(202, item)
+            if self.path == "/api/specs/status":
+                return self._json(200, set_spec_status(str(body.get("file", "")), str(body.get("status", ""))))
             if self.path == "/api/issues/check":
                 get_issues().check_now()
                 return self._json(202, {"checking": True})

@@ -41,7 +41,7 @@ function renderSpecDialog() {
   const err = d.error ? `<p class="form-error" role="alert">${esc(d.error)}</p>` : "";
   if (d.step === "ask") {
     const specs = (S.state?.specs || []).map((s) =>
-      `<option value="${esc(s.file)}"${s.file === d.target ? " selected" : ""}>${String(s.number).padStart(4, "0")} · ${esc(s.title)} (${s.status === "done" ? "done" : "to do"})</option>`).join("");
+      `<option value="${esc(s.file)}"${s.file === d.target ? " selected" : ""}>${String(s.number).padStart(4, "0")} · ${esc(s.title)} (${esc((SPEC_STATUS[s.status] || s.status || "").toLowerCase())})</option>`).join("");
     dlg.innerHTML = dialogShell("New spec", `${err}
       <label class="field"><span>What should change?</span>
         <textarea id="spec-prompt" rows="6" maxlength="4000" placeholder="e.g. Add a search command that finds items by text, ignoring case.">${esc(d.prompt)}</textarea></label>

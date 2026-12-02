@@ -28,7 +28,7 @@ If your model server needs an API key, put it in `.env` (see `factory/README.md`
 
 - **Flow canvas (centre).** Each run is a flow. The Build row is Spec, Implement, Quality gate (ruff and pytest) and Review. The Ship row is Pull request, CI and Merge. A step shows its state (waiting, running, done, failed, skipped) and a one-line result. The two arcs above the Build row are the feedback loops: *Retry on failure* when the checks fail and the implementer tries again, and *Changes requested* when the reviewer sends the code back. An arc lights up, with a count, when it is used. Drag to pan, scroll or use the **+ / − / Fit** buttons to zoom.
 - **Runs (left).** Every run, newest first, with its spec, status and duration: Running, Merged, PR open (the PR was opened but not merged), or Failed. Click one to open it.
-- **Spec queue (left, below).** All specs with their status (To do, Next, Running, Done) and the items you queued from the UI.
+- **Spec queue (left, below).** All specs with their status (To do, Done or Rejected; the first To do is tagged Next) and the items you queued from the UI.
 - **Inspector (right).** Click any step to see its details: the spec text, each implementer attempt with the files it wrote, the quality gate output, the reviewer's verdict and comments, and the PR link.
 - **Header.** The model, the branch, model calls used out of the limit, and tokens used out of the limit.
 - **Activity (bottom).** The run log, live.
@@ -42,6 +42,7 @@ If your model server needs an API key, put it in `.env` (see `factory/README.md`
 - **Pause / Resume** is the kill switch. While paused, no new run starts and a running one stops before its next model call. It creates or removes the `.factory-paused` file in the repo root.
 - **New spec** turns a plain-English request into a spec (see below).
 - **GitHub issues.** A bar asks before the factory works on an issue it understood; the **Needs input** tab has the ones that are unclear. Only allowed authors' issues are read (see `factory/README.md`).
+- **Spec status.** The dropdown on each spec sets To do, Done or Rejected. The factory never runs a rejected spec or proposes it again. Nothing is committed right away: the change goes into the next run's PR. It is refused while a run is in progress.
 - **Deep links.** `?run=<run id>&node=review` opens a specific run and step, so you can share a view. Run files are in `.factory/runs/`.
 
 ### New spec: describe a change, let the factory build it

@@ -5,6 +5,7 @@ import json
 import shutil
 import subprocess
 import time
+from contextlib import contextmanager
 
 from factory.config import REPO_ROOT
 
@@ -38,6 +39,24 @@ def snapshot_specs() -> dict[str, str]:
         if path.is_file():
             kept[rel] = path.read_text()
     return kept
+
+
+def edited_specs() -> dict[str, str]:
+    """Committed specs with local edits (such as a status set on the dashboard)."""
+    return {rel: text for rel, text in snapshot_specs().items()
+            if run("git", "ls-files", "--error-unmatch", "--", rel, check=False).returncode == 0}
+
+
+@contextmanager
+def specs_set_aside():
+    """Put local edits of committed specs aside while branches are pulled and switched."""
+    kept = edited_specs()
+    if kept:
+        git("checkout", "--", *kept)
+    try:
+        yield
+    finally:
+        restore_specs(kept)
 
 
 def restore_specs(kept: dict[str, str]):

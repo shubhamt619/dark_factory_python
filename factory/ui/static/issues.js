@@ -23,7 +23,7 @@ function renderIssues() {
 function renderIssueBar(items) {
   const ask = items.filter((i) => i.state === "confirm").sort((a, b) => a.number - b.number);
   const bar = $("issue-bar"), i = ask[0];
-  const key = i ? JSON.stringify([i.number, i.title, i.summary, i.note, ask.length, ISSUES.busy.has(i.number)]) : "";
+  const key = i ? JSON.stringify([i.number, i.title, i.summary, i.specs, i.note, ask.length, ISSUES.busy.has(i.number)]) : "";
   if (key === ISSUES.bar) return;
   ISSUES.bar = key;
   bar.hidden = !i;
@@ -32,6 +32,7 @@ function renderIssueBar(items) {
   bar.innerHTML = `<div class="ib-text">
       <div class="ib-title">Should the factory work on issue ${issueLink(i)}? <span class="ib-name">${esc(i.title)}</span></div>
       <div class="ib-sub"><span class="tag">${esc(KIND_TEXT[i.kind] || "Change")}</span> ${esc(i.summary)} <span class="muted">· by ${esc(i.author)}${ask.length > 1 ? ` · ${ask.length - 1} more waiting` : ""}</span></div>
+      ${(i.specs || []).length ? `<div class="ib-sub muted">Once merged, marked as rejected: ${esc(i.specs.join(", "))}</div>` : ""}
       ${i.note ? `<div class="ib-note">${esc(i.note)}</div>` : ""}
     </div>
     <button class="btn" type="button" data-issue="${Number(i.number)}" data-act="dismiss"${dis}>No</button>
