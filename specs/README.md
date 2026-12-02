@@ -36,6 +36,8 @@ exit 1
 Scenarios are end-to-end checks: the factory runs each `$ todo ...` command for real
 (`python -m todo.cli` in a fresh temporary folder), in order, and checks that the output
 contains every `> text`, does not contain any `>! text`, and that the exit code matches
-`exit N` (default 0). They run after ruff and pytest; a failing scenario goes back to the
+`exit N` (default 0). Every scenario starts from an empty
+list with ids from #1, so it must add its own items; a spec that uses items it never added is
+rejected before any code is written. They run after ruff and pytest; a failing scenario goes back to the
 implementer like a failing test. Each scenario is also screenshotted and attached to the PR as
 evidence (`evidence/` on the PR branch).

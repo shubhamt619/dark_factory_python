@@ -100,12 +100,10 @@ def spec_agent(llm: LLM, name: str | None = None) -> specs.Spec:
         spec = specs.get(name)
         if spec is None:
             raise RuntimeError(f"spec {name} not found in specs/")
-        _spec_event(spec, drafted=False)
-        return spec
+        return _existing(spec)
     spec = specs.next_todo()
     if spec:
-        _spec_event(spec, drafted=False)
-        return spec
+        return _existing(spec)
     existing = "\n\n".join(s.text for s in specs.all_specs()) + in_flight_note()
     prompt = (f"Current code:\n\n{repo_snapshot()}\n\nExisting specs:\n\n{existing}\n\n"
               "Write the next spec.")
@@ -115,6 +113,14 @@ def spec_agent(llm: LLM, name: str | None = None) -> specs.Spec:
         if not specs.STATUS_RE.search(text):
             raise RuntimeError(f"drafted spec has no Status line:\n{text}")
         dup = specs.find_duplicate(text)
+        problems = verify.scenario_problems(text) if dup is None else []
+        if problems:
+            if attempt == 2:
+                raise RuntimeError(_impossible("The drafted spec", problems))
+            events.log("drafted spec has scenarios that cannot pass; asking for a corrected one")
+            prompt += ("\n\nYour draft was:\n" + text + "\nIt was rejected. Write it again, corrected:\n"
+                       + "\n".join(problems))
+            continue
         if dup is None:
             break
         events.log(f"drafted spec duplicates {dup.path.name}; asking for a different one")
@@ -129,6 +135,21 @@ def spec_agent(llm: LLM, name: str | None = None) -> specs.Spec:
     path.write_text(text)
     spec = specs.Spec(path, number, specs.slugify(title), text)
     _spec_event(spec, drafted=True)
+    return spec
+
+
+def _impossible(what: str, problems: list[str]) -> str:
+    return f"{what} has scenarios that cannot pass. " + " ".join(problems)
+
+
+def _existing(spec: specs.Spec) -> specs.Spec:
+    """Stop before the implementer spends its attempts on a spec that no code can satisfy."""
+    _spec_event(spec, drafted=False)
+    problems = verify.scenario_problems(spec.text)
+    if problems:
+        message = _impossible(spec.path.name, problems)
+        events.stage("spec", "fail", error=message)
+        raise RuntimeError(message)
     return spec
 
 
@@ -168,6 +189,22 @@ def without_secrets(env) -> dict[str, str]:
     """The environment for the checks: no secret-looking variables, because a model may have
     written the tests. (They still run as the current user; this is not a sandbox.)"""
     return {k: v for k, v in env.items() if not SECRET_NAME_RE.search(k)}
+
+
+def check_tools(cfg: Config):
+    """Make sure the tools behind the checks start, before any model call is spent: a missing
+    ruff or pytest is not something the implementer can fix."""
+    for command in cfg.checks:
+        cmd = shlex.split(command)
+        if cmd[:1] not in (["python"], ["python3"]) or cmd[1:2] != ["-m"] or len(cmd) < 3:
+            continue
+        proc = subprocess.run([sys.executable, "-m", cmd[2], "--version"], cwd=REPO_ROOT,
+                              capture_output=True, text=True, timeout=60, check=False,
+                              env=without_secrets(os.environ))
+        if proc.returncode != 0:
+            raise RuntimeError(f"`{cmd[2]}` does not run with {sys.executable}, so the checks cannot "
+                               f"pass. Reinstall it: {sys.executable} -m pip install "
+                               f"--force-reinstall {cmd[2]}")
 
 
 def run_tests(cfg: Config) -> tuple[bool, str]:

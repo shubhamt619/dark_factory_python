@@ -226,6 +226,7 @@ def run_once(push: bool = True, spec_file: str | None = None) -> int:
         return 2
 
     update_and_maybe_reexec(cfg)
+    agents.check_tools(cfg)
     budget = Budget(cfg.max_calls, cfg.max_tokens)
     llm = LLM(cfg, budget)
     model = llm.resolve_model()

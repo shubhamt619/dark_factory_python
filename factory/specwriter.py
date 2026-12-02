@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from factory import agents, specs
+from factory import agents, specs, verify
 from factory.llm import LLM
 
 SYSTEM = """You write small, testable specs for a Python CLI todo app. The user describes a
@@ -76,6 +76,9 @@ def validate(text: str) -> str:
         raise ValueError("Add at least one acceptance criterion as a '- ' bullet.")
     if len(text) > 20_000:
         raise ValueError("The spec is too long (20,000 characters at most).")
+    problems = verify.scenario_problems(text)
+    if problems:
+        raise ValueError("\n".join(problems))
     if specs.STATUS_RE.search(text):
         text = specs.STATUS_RE.sub("Status: todo", text, count=1)
     else:
@@ -118,4 +121,10 @@ def draft_spec(llm: LLM, request: str, pinned: str | None = None) -> Draft:
     if pinned:
         prompt += f"\nThe user pinned this spec for revision: {pinned}\n"
     reply = llm.chat(SYSTEM, prompt, label="spec writer", role="spec", honor_pause=False)
-    return parse_reply(reply, pinned)
+    try:
+        return parse_reply(reply, pinned)
+    except ValueError as e:
+        prompt += (f"\nYour previous reply was:\n{reply.strip()}\n\nIt was rejected:\n{e}\n"
+                   "Reply again in the same format, corrected.\n")
+        reply = llm.chat(SYSTEM, prompt, label="spec writer", role="spec", honor_pause=False)
+        return parse_reply(reply, pinned)

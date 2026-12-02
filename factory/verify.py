@@ -128,6 +128,42 @@ def parse(spec_text: str) -> list[Scenario]:
     return [s for s in scenarios if s.steps]
 
 
+# Commands that never create items (besides `add`). An unknown command might, so the check
+# below stops there instead of guessing.
+TAKES_ID = {"done", "undo", "delete", "priority", "update", "edit"}
+KNOWN = TAKES_ID | {"add", "list", "search", "clear"}
+SHOWN_ID_RE = re.compile(r"Added #(\d+)|\[[ x]\] (\d+)\. ")
+
+
+def scenario_problems(spec_text: str) -> list[str]:
+    """Scenarios that no implementation can pass, because they use an item the scenario never
+    added (each one starts from an empty list, with ids from #1). Empty when all look fine."""
+    problems = []
+    for scenario in parse(spec_text):
+        added = 0
+        for step in scenario.steps:
+            try:
+                args = shlex.split(step.command)[1:]
+            except ValueError:
+                break
+            if not args or args[0] not in KNOWN:
+                break
+            used = [int(a or b) for e in step.expect for a, b in SHOWN_ID_RE.findall(strip_ansi(decode(e)))]
+            if step.exit == 0:
+                if args[0] == "add":
+                    added += 1
+                elif args[0] in TAKES_ID and len(args) > 1 and args[1].isdigit():
+                    used.append(int(args[1]))
+            if used and max(used) > added:
+                problems.append(f"Scenario {scenario.name!r}: `{step.command}` uses item #{max(used)}, "
+                                f"but the scenario has added {added} item(s) by then. Every scenario "
+                                "starts from an empty list, with ids from #1.")
+                break
+            if args[0] == "clear":
+                added = 0
+    return problems
+
+
 def _argv(command: str) -> list[str]:
     args = shlex.split(command)
     if not args or args[0] != "todo":
