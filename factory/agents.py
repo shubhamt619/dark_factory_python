@@ -73,6 +73,8 @@ Commands start with `todo` and run in a fresh empty folder, one after another, s
 data each scenario needs with `todo add` first. Use `>! text` for text that must NOT appear.
 EVERY scenario starts from an EMPTY list in a fresh folder: nothing carries over from another
 scenario, and item ids restart at #1. Add the items each scenario needs inside that scenario.
+An unknown command or a missing argument makes the app exit 2 with argparse's own message. Expect
+only `> invalid choice` or `> the following arguments are required`, never the rest of that text.
 Write terminal escape codes as `\\033[32m` (they are decoded before matching); text without
 escape codes also matches colored output.
 
@@ -273,19 +275,26 @@ def apply_files(reply: str, cfg: Config) -> list[str]:
     return written
 
 
-def apply_deletes(reply: str) -> tuple[str, list[str]]:
-    """Delete the test files named in `=== DELETE:` lines. Only `tests/test_*.py` can go, and only
-    for specs that undo another one (the caller checks). Returns the reply without those lines."""
-    deleted = []
+def on_base(rel: str, cfg: Config) -> bool:
+    return git_ops.run("git", "cat-file", "-e", f"{cfg.base_branch}:{rel}", check=False).returncode == 0
+
+
+def apply_deletes(reply: str, cfg: Config) -> tuple[str, list[str], list[str]]:
+    """Delete the test files named in `=== DELETE:` lines. Only `tests/test_*.py` files that are on
+    the base branch can go (never the tests this run wrote), and only for specs that undo another
+    one (the caller checks). Returns the reply without those lines, what went and what was refused."""
+    deleted, refused = [], []
     for rel in DELETE_RE.findall(reply):
         rel = rel.removeprefix("./")
         target = REPO_ROOT / rel
-        if not re.fullmatch(r"tests/test_\w+\.py", rel) or not target.is_file():
+        if (not re.fullmatch(r"tests/test_\w+\.py", rel) or not target.is_file()
+                or not on_base(rel, cfg)):
             print(f"  ! did not delete: {rel}")
+            refused.append(rel)
             continue
         target.unlink()
         deleted.append(rel)
-    return DELETE_RE.sub("", reply), deleted
+    return DELETE_RE.sub("", reply), deleted, refused
 
 
 def _with(original: str, latest: str) -> str:
@@ -312,8 +321,8 @@ def implementer(
     """Write code + tests until pytest passes. `feedback` seeds the first attempt (e.g. a review)."""
     system = IMPL_SYSTEM.format(writable=", ".join(cfg.writable_paths))
     rejects = specs.REJECTS_RE.findall(spec.text)
-    if rejects:
-        system += IMPL_REMOVAL.format(rejects=", ".join(rejects))
+    removal = IMPL_REMOVAL.format(rejects=", ".join(rejects)) if rejects else ""
+    failure = ""           # what failed last: kept when the next reply writes nothing
     touched: set[str] = set()
     output = ""
     asked_for = feedback   # e.g. the review comments: kept for every retry, not replaced
@@ -325,22 +334,28 @@ def implementer(
                        f"files in === FILE blocks, not with an explanation.\n{feedback}")
         meta = {"attempt": attempt, "max_attempts": cfg.max_attempts, "round": review_round}
         events.stage("implement", "running", **meta, feedback=feedback[-3000:])
-        reply = llm.chat(system, prompt, label="implementer", role="implementer")
-        cut_off = CUT_OFF if getattr(llm, "truncated", False) else ""
+        reply = llm.chat(system + removal, prompt, label="implementer", role="implementer")
+        notes_back = CUT_OFF if getattr(llm, "truncated", False) else ""
         reply = complete_part(llm, reply)
         deleted = []
         if rejects:
-            reply, deleted = apply_deletes(reply)
+            reply, deleted, refused = apply_deletes(reply, cfg)
+            if refused:
+                notes_back += (f"These were not deleted: {', '.join(refused)}. Only old test files can be "
+                               "deleted; fix your own tests instead.\n")
+            if deleted:
+                removal = ""   # the old tests are gone: what fails now has to be fixed, not deleted
         files = apply_files(reply, cfg) + deleted
         touched.update(files)
         if not files:
             said = " ".join(reply.split())[:300]
-            feedback = _with(asked_for, cut_off + (
+            feedback = _with(asked_for, notes_back + (
                 f"Your last reply contained no file blocks, so nothing was written (it said: {said!r}). "
                 "Start every file with a line `=== FILE: path/to/file.py`, then the full file content, "
                 "then a line `=== END FILE`. Reply with ONLY the complete changed files, even if you "
                 "think the feedback is wrong. If the code is already right, output it unchanged "
-                "together with a test that proves the case the feedback is about."))
+                "together with a test that proves the case the feedback is about.")
+                + (f"\n\nStill failing from before:\n{failure}" if failure else ""))
             output = reply[-2000:]
             events.stage("implement", "fail", **meta, error="Reply contained no file blocks.",
                          reply=reply[:1500])
@@ -355,11 +370,11 @@ def implementer(
             if ok:
                 return ImplResult(True, attempt, sorted(touched), output)
             output = scenario_feedback
-            feedback = _with(asked_for, cut_off + scenario_feedback)
-            continue
-        feedback = _with(asked_for, cut_off + (
-            "If an existing test fails because the spec changes what it expects, change that test "
-            f"too.\npytest output:\n{output}"))
+            failure = scenario_feedback
+        else:
+            failure = ("If an existing test fails because the spec changes what it expects, change that "
+                       f"test too.\npytest output:\n{output}")
+        feedback = _with(asked_for, notes_back + failure)
     return ImplResult(False, cfg.max_attempts, sorted(touched), output)
 
 

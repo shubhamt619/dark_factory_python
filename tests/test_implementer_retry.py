@@ -57,6 +57,7 @@ def test_a_removal_spec_can_delete_the_removed_features_tests(tmp_path, monkeypa
     old = tmp_path / "tests" / "test_colors.py"
     old.write_text("def test_red():\n    assert False\n")
     spec.text = REMOVAL
+    monkeypatch.setattr(agents, "on_base", lambda rel, cfg: True)
     result = agents.implementer(FakeLLM(REPLY), cfg, spec)
     assert result.ok and not old.exists() and "tests/test_colors.py" in result.files
     assert (tmp_path / "todo" / "core.py").read_text() == "X = 2\n"   # only test files can go
@@ -108,3 +109,23 @@ def test_llm_notices_a_reply_cut_off_by_the_output_limit(monkeypatch):
     assert llm.truncated
     llm.chat("s", "u")
     assert not llm.truncated
+
+
+def test_a_run_cannot_delete_the_tests_it_wrote_itself(tmp_path, monkeypatch):
+    spec, cfg = setup(tmp_path, monkeypatch)
+    spec.text = REMOVAL
+    monkeypatch.setattr(agents, "on_base", lambda rel, cfg: False)
+    new = tmp_path / "tests" / "test_new.py"
+    new.write_text("def test_new():\n    assert False\n")
+    llm = FakeLLM("=== DELETE: tests/test_new.py", "=== FILE: todo/core.py\nX = 2\n=== END FILE")
+    assert agents.implementer(llm, cfg, spec).ok
+    assert new.exists() and "not deleted: tests/test_new.py" in llm.prompts[1]
+
+
+def test_a_reply_without_files_does_not_lose_the_last_failure(tmp_path, monkeypatch):
+    spec, cfg = setup(tmp_path, monkeypatch)
+    cfg.checks = ("python -c 'raise SystemExit(\"boom-42\")'",)
+    block = "=== FILE: todo/core.py\nX = 2\n=== END FILE"
+    llm = FakeLLM(block, "I think it is fine.", block)
+    agents.implementer(llm, cfg, spec)
+    assert "no file blocks" in llm.prompts[2] and "boom-42" in llm.prompts[2]
