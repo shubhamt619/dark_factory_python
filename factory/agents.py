@@ -76,7 +76,8 @@ scenario, and item ids restart at #1. Add the items each scenario needs inside t
 Write terminal escape codes as `\\033[32m` (they are decoded before matching); text without
 escape codes also matches colored output.
 
-The change must be small (one feature, a few dozen lines) and must not duplicate an existing spec."""
+The change must be small (one feature, a few dozen lines) and must not duplicate an existing spec.
+Specs with `Status: rejected` are features nobody wants: never propose one again, even reworded."""
 
 
 def in_flight_note() -> str:
@@ -100,6 +101,8 @@ def spec_agent(llm: LLM, name: str | None = None) -> specs.Spec:
         spec = specs.get(name)
         if spec is None:
             raise RuntimeError(f"spec {name} not found in specs/")
+        if spec.status == "rejected":
+            raise RuntimeError(f"spec {name} is rejected; set it to To do on the dashboard to run it")
         return _existing(spec)
     spec = specs.next_todo()
     if spec:

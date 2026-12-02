@@ -175,9 +175,10 @@ def refresh_branch(llm, cfg, spec, branch: str):
 def update_and_maybe_reexec(cfg):
     """Check out and pull the base branch. If that changed the factory's own code,
     restart so this run uses the new code (same PID, so the run lock stays ours)."""
-    git("checkout", cfg.base_branch)
-    before = git("rev-parse", "HEAD")
-    sync.sync_base(cfg.base_branch)
+    with git_ops.specs_set_aside():
+        git("checkout", cfg.base_branch)
+        before = git("rev-parse", "HEAD")
+        sync.sync_base(cfg.base_branch)
     after = git("rev-parse", "HEAD")
     if before == after or os.environ.get("FACTORY_REEXEC"):
         return
@@ -199,10 +200,11 @@ def run_sync() -> int:
     if not git_ops.is_clean():
         log("working tree is not clean; refusing to run")
         return 2
-    sync.sync_base(cfg.base_branch)
-    llm = LLM(cfg, Budget(cfg.max_calls, cfg.max_tokens))
-    llm.resolve_model()
-    done = sync.sync_open_prs(llm, cfg)
+    with git_ops.specs_set_aside():
+        sync.sync_base(cfg.base_branch)
+        llm = LLM(cfg, Budget(cfg.max_calls, cfg.max_tokens))
+        llm.resolve_model()
+        done = sync.sync_open_prs(llm, cfg)
     log(f"synced {len(done)} open PR(s)" if done else "no open factory PR is behind; nothing to do")
     return 0
 
@@ -236,14 +238,15 @@ def run_once(push: bool = True, spec_file: str | None = None) -> int:
     if len(set(roles.values())) > 1:
         log("models per role: " + ", ".join(f"{r}={m}" for r, m in roles.items()))
 
-    try:
-        sync.sync_open_prs(llm, cfg)
-    except FactoryStop:
-        raise
-    except Exception as e:  # noqa: BLE001 - housekeeping must never stop the real run
-        log(f"could not sync open PRs: {e}")
-        git_ops.run("git", "reset", "--hard", check=False)
-        git("checkout", cfg.base_branch, check=False)
+    with git_ops.specs_set_aside():
+        try:
+            sync.sync_open_prs(llm, cfg)
+        except FactoryStop:
+            raise
+        except Exception as e:  # noqa: BLE001 - housekeeping must never stop the real run
+            log(f"could not sync open PRs: {e}")
+            git_ops.run("git", "reset", "--hard", check=False)
+            git("checkout", cfg.base_branch, check=False)
 
     try:
         spec = agents.spec_agent(llm, spec_file)
@@ -267,6 +270,8 @@ def run_once(push: bool = True, spec_file: str | None = None) -> int:
     else:
         branch = spec.branch
 
+    # Other specs edited locally (a status, say) go into this PR; keep them on the base too until it merges.
+    edits = {rel: t for rel, t in git_ops.edited_specs().items() if not rel.endswith("/" + spec.path.name)}
     git("checkout", "-b", branch)
     events.emit("branch", branch=branch)
     try:
@@ -354,6 +359,7 @@ def run_once(push: bool = True, spec_file: str | None = None) -> int:
                          reason="gh is not available; open the PR by hand.")
 
     git("checkout", cfg.base_branch)
+    git_ops.restore_specs(edits)
     log(f"done. budget used: {budget}")
     events.end_run("ok", f"Review: {verdict.verdict}", pr=pr, verdict=verdict.verdict,
                    calls=budget.calls, tokens=budget.tokens)

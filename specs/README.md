@@ -3,13 +3,15 @@
 Each change to the app starts as a spec: a short markdown file named
 `NNNN-short-title.md` in this folder. The agent loop reads the specs, picks
 the lowest-numbered one with `Status: todo`, implements it, and sets
-`Status: done` in the same PR.
+`Status: done` in the same PR. `Status: rejected` means the feature is not wanted: it is
+never run and never proposed again. Change a status in the dashboard's spec queue. A
+`Rejects: NNNN-title.md` line under Status marks that other spec rejected when this one is done.
 
 ## Spec format
 
 ```
 # Title
-Status: todo | done
+Status: todo | done | rejected
 
 ## Goal
 One or two sentences.

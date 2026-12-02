@@ -9,6 +9,8 @@ from factory.config import REPO_ROOT
 
 SPECS_DIR = REPO_ROOT / "specs"
 SPEC_RE = re.compile(r"^(\d{4})-([a-z0-9-]+)\.md$")
+STATUSES = ("todo", "done", "rejected")   # rejected = not wanted: never run, never proposed again
+REJECTS_RE = re.compile(r"^Rejects:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 STATUS_RE = re.compile(r"^Status:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 
 
@@ -33,9 +35,24 @@ class Spec:
         first = self.text.splitlines()[0] if self.text else ""
         return first.lstrip("# ").strip() or self.slug
 
-    def mark_done(self):
-        self.text = STATUS_RE.sub("Status: done", self.text, count=1)
+    def set_status(self, status: str):
+        if status not in STATUSES:
+            raise ValueError("Unknown status.")
+        line = f"Status: {status}"
+        if STATUS_RE.search(self.text):
+            self.text = STATUS_RE.sub(line, self.text, count=1)
+        else:
+            first, _, rest = self.text.partition("\n")
+            self.text = f"{first}\n{line}\n{rest}"
         self.path.write_text(self.text)
+
+    def mark_done(self):
+        """Done, and the specs this one undoes (`Rejects: <file>` lines) become rejected."""
+        self.set_status("done")
+        for name in REJECTS_RE.findall(self.text):
+            other = get(name)
+            if other and other.path != self.path:
+                other.set_status("rejected")
 
 
 def all_specs() -> list[Spec]:
