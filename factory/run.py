@@ -120,7 +120,7 @@ def maybe_merge(cfg, pr: str, verdict: str, hold: str | None = None, branch: str
 
 
 def capture_evidence(spec, push: bool) -> dict | None:
-    """Run the scenarios on the final code, screenshot each one and commit the screenshots to
+    """Run the scenarios on the final code, draw each one as an image and commit the images to
     evidence/<spec>/ on the branch (only when pushing). Returns a summary for the PR body."""
     results = verify.run_all(spec.text)
     if not results:
@@ -136,7 +136,7 @@ def capture_evidence(spec, push: bool) -> dict | None:
     events.stage("verify", "ok" if ok else "fail", final=True, scenarios=verify.as_dicts(results),
                  screenshots=[f.name for f in files])
     log(f"scenarios on the final code: {sum(r.ok for r in results)}/{len(results)} passed; "
-        f"{len(files)} screenshot(s)")
+        f"{len(files)} image(s)")
     sha = None
     if files and push:
         git("add", "--", "evidence")
@@ -154,7 +154,7 @@ def evidence_markdown(evidence: dict) -> str:
     rows += [f"| {r.name} | {'✅ pass' if r.ok else '❌ fail'} |" for r in evidence["results"]]
     slug, sha = git_ops.repo_slug(), evidence["sha"]
     if evidence["files"] and slug and sha:
-        rows += ["", "<details open><summary>Screenshots</summary>", ""]
+        rows += ["", "<details open><summary>Scenario output, drawn as images (not screen captures)</summary>", ""]
         for f in evidence["files"]:
             rel = f.relative_to(REPO_ROOT).as_posix()
             rows.append(f"![{f.stem}](https://github.com/{slug}/blob/{sha}/{rel}?raw=true)")
@@ -317,7 +317,7 @@ def run_once(push: bool = True, spec_file: str | None = None) -> int:
             log(hold)
 
     # Final end-to-end check on exactly what will be pushed (after main was merged in), with
-    # screenshots committed as evidence for the PR.
+    # images of the output committed as evidence for the PR.
     evidence = capture_evidence(spec, push)
     if evidence and not evidence["ok"] and not hold:
         hold = "end-to-end scenarios fail on the final code"

@@ -25,15 +25,14 @@ Under a command:
   `exit N`   the exit code must be N (default 0)
 Commands in one scenario share the folder, so state carries over from step to step.
 
-Each scenario can be rendered as a terminal screenshot (headless Chrome) for evidence.
+For evidence, each scenario's real output is drawn as a terminal-style PNG with Pillow. Nothing is
+captured from the screen and no browser or Terminal is opened.
 """
 from __future__ import annotations
 
-import html
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -43,12 +42,6 @@ from pathlib import Path
 from factory.config import REPO_ROOT
 
 SECTION_RE = re.compile(r"^## Scenarios[ \t]*$(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
-CHROME_CANDIDATES = [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    "/opt/pw-browsers/chromium",
-    "google-chrome", "chromium", "chromium-browser", "chrome",
-]
 
 
 @dataclass
@@ -194,60 +187,94 @@ def as_dicts(results: list[ScenarioResult]) -> list[dict]:
 
 # --------------------------------------------------------------------------- screenshots
 
-def find_browser() -> str | None:
-    configured = os.environ.get("FACTORY_BROWSER")
-    for candidate in ([configured] if configured else []) + CHROME_CANDIDATES:
-        path = candidate if os.path.isabs(candidate) else shutil.which(candidate)
-        if path and os.path.exists(path):
-            return path
-    return None
+FONT_CANDIDATES = [
+    "/System/Library/Fonts/Menlo.ttc", "/System/Library/Fonts/Monaco.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+    "C:/Windows/Fonts/consola.ttf",
+]
+COLORS = {"bg": "#0b0c0f", "win": "#111318", "bar": "#161920", "border": "#2c313b",
+          "text": "#e7e9ee", "out": "#c3c8d1", "dim": "#5d6470", "prompt": "#5b8def",
+          "bad": "#f0585c", "good": "#3cc47c", "dot": "#2c313b"}
 
 
-def transcript_html(spec_title: str, result: ScenarioResult) -> str:
-    rows = []
+def _font(size: int):
+    from PIL import ImageFont
+
+    for path in FONT_CANDIDATES:
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size)
+    return ImageFont.load_default(size=size)
+
+
+def _wrap(text: str, width: int) -> list[str]:
+    out = []
+    for line in text.splitlines() or [""]:
+        while len(line) > width:
+            out.append(line[:width])
+            line = line[width:]
+        out.append(line)
+    return out
+
+
+def render_png(spec_title: str, result: ScenarioResult, out: Path) -> bool:
+    """Draw the scenario as a terminal window (title bar, commands, output, exit codes, any
+    failed expectations) straight to a PNG with Pillow. No browser involved."""
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        return False
+    k = 2                                    # draw at 2x for crisp text
+    mono, title_font = _font(13 * k), _font(14 * k)
+    cols, line_h, pad = 104, 20 * k, 18 * k
+    rows: list[tuple[str, str, str]] = []    # (text, colour, right-aligned note)
     for s in result.steps:
-        cls = "ok" if s.ok else "bad"
-        rows.append(f'<div class="cmd"><span class="ps">$</span> {html.escape(s.command)}'
-                    f'<span class="code {cls}">exit {s.exit}</span></div>')
-        if s.output:
-            rows.append(f'<pre class="out">{html.escape(s.output)}</pre>')
-        rows += [f'<div class="problem">✗ {html.escape(p)}</div>' for p in s.problems]
-    badge = '<span class="badge pass">PASS</span>' if result.ok else '<span class="badge fail">FAIL</span>'
-    return f"""<!doctype html><meta charset="utf-8"><style>
-body{{margin:0;background:#0b0c0f;font:14px/1.5 -apple-system,"Segoe UI",sans-serif;color:#e7e9ee}}
-.win{{margin:20px;border:1px solid #2c313b;border-radius:10px;overflow:hidden;background:#111318}}
-.bar{{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #20242c;background:#161920}}
-.dots i{{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;background:#2c313b}}
-.title{{font-weight:600}} .sub{{color:#9198a4;font-size:12px;margin-left:auto}}
-.body{{padding:14px 18px 18px;font:13px/1.55 ui-monospace,"SF Mono",Menlo,monospace}}
-.cmd{{color:#e7e9ee;margin-top:8px}} .ps{{color:#5b8def}}
-.code{{float:right;font-size:11px;color:#5d6470}} .code.bad{{color:#f0585c}}
-pre.out{{margin:2px 0 0;color:#c3c8d1;white-space:pre-wrap}}
-.problem{{color:#f0585c;margin-top:2px}}
-.badge{{font:600 11px -apple-system,sans-serif;padding:2px 8px;border-radius:10px}}
-.pass{{color:#3cc47c;background:rgba(60,196,124,.14)}} .fail{{color:#f0585c;background:rgba(240,88,92,.14)}}
-</style><div class="win"><div class="bar"><span class="dots"><i></i><i></i><i></i></span>
-<span class="title">{html.escape(result.name)}</span>{badge}<span class="sub">{html.escape(spec_title)}</span></div>
-<div class="body">{"".join(rows)}</div></div>"""
-
-
-def screenshot(spec_title: str, result: ScenarioResult, out: Path, browser: str) -> bool:
-    lines = sum(1 + len(s.output.splitlines()) + len(s.problems) for s in result.steps)
-    height = min(2600, 150 + lines * 24)
+        rows.append(("$ " + s.command, "cmd", f"exit {s.exit}"))
+        rows += [(ln, "out", "") for ln in _wrap(strip_ansi(s.output), cols)] if s.output else []
+        rows += [("✗ " + p, "bad", "") for p in s.problems]
+        rows.append(("", "out", ""))
+    rows = rows[:-1] if rows and rows[-1][0] == "" else rows
+    width = 900 * k
+    bar_h = 42 * k
+    height = bar_h + pad + len(rows) * line_h + pad
+    margin = 16 * k
+    img = Image.new("RGB", (width + 2 * margin, height + 2 * margin), COLORS["bg"])
+    d = ImageDraw.Draw(img)
+    x0, y0 = margin, margin
+    d.rounded_rectangle([x0, y0, x0 + width, y0 + height], radius=10 * k, fill=COLORS["win"],
+                        outline=COLORS["border"], width=k)
+    d.rounded_rectangle([x0 + k, y0 + k, x0 + width - k, y0 + bar_h], radius=9 * k, fill=COLORS["bar"])
+    d.rectangle([x0 + k, y0 + bar_h - 10 * k, x0 + width - k, y0 + bar_h], fill=COLORS["bar"])
+    d.line([x0, y0 + bar_h, x0 + width, y0 + bar_h], fill=COLORS["border"], width=k)
+    for i in range(3):
+        cx, cy = x0 + (18 + i * 17) * k, y0 + bar_h // 2
+        d.ellipse([cx - 5 * k, cy - 5 * k, cx + 5 * k, cy + 5 * k], fill=COLORS["dot"])
+    tx = x0 + 78 * k
+    ty = y0 + (bar_h - 16 * k) // 2
+    d.text((tx, ty), result.name, font=title_font, fill=COLORS["text"])
+    bx = tx + d.textlength(result.name, font=title_font) + 12 * k
+    badge = "PASS" if result.ok else "FAIL"
+    colour = COLORS["good"] if result.ok else COLORS["bad"]
+    bw = d.textlength(badge, font=mono) + 14 * k
+    d.rounded_rectangle([bx, ty - 2 * k, bx + bw, ty + 18 * k], radius=9 * k, outline=colour, width=k)
+    d.text((bx + 7 * k, ty), badge, font=mono, fill=colour)
+    note = spec_title
+    d.text((x0 + width - 16 * k - d.textlength(note, font=mono), ty), note, font=mono,
+           fill=COLORS["dim"])
+    y = y0 + bar_h + pad
+    for text, kind, right in rows:
+        x = x0 + pad
+        if kind == "cmd":
+            d.text((x, y), "$", font=mono, fill=COLORS["prompt"])
+            d.text((x + d.textlength("$ ", font=mono), y), text[2:], font=mono, fill=COLORS["text"])
+        else:
+            d.text((x, y), text, font=mono, fill=COLORS["bad"] if kind == "bad" else COLORS["out"])
+        if right:
+            bad = right != "exit 0" and any(not s.ok for s in result.steps)
+            d.text((x0 + width - pad - d.textlength(right, font=mono), y), right, font=mono,
+                   fill=COLORS["bad"] if bad else COLORS["dim"])
+        y += line_h
     out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="factory-shot-") as tmp:
-        page = Path(tmp) / "scenario.html"
-        page.write_text(transcript_html(spec_title, result))
-        cmd = [browser, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
-               "--no-default-browser-check", f"--user-data-dir={tmp}/profile",
-               "--force-device-scale-factor=2", f"--window-size=900,{height}",
-               f"--screenshot={out}", page.as_uri()]
-        if sys.platform.startswith("linux"):
-            cmd.insert(1, "--no-sandbox")
-        try:
-            subprocess.run(cmd, capture_output=True, timeout=60, check=False)
-        except (OSError, subprocess.TimeoutExpired):
-            return False
+    img.save(out, optimize=True)
     return out.exists() and out.stat().st_size > 0
 
 
@@ -256,15 +283,12 @@ def slug(name: str) -> str:
 
 
 def capture_evidence(spec_title: str, results: list[ScenarioResult], folder: Path) -> list[Path]:
-    """Screenshot each scenario into `folder`. Returns the files written (empty without a
-    browser; verification itself does not need one)."""
-    browser = find_browser()
-    if not browser:
-        return []
+    """Screenshot each scenario's terminal transcript into `folder`. Returns the files written
+    (empty when Pillow is not installed; verification itself does not need it)."""
     written = []
     for i, r in enumerate(results, 1):
         path = folder / f"{i:02d}-{slug(r.name)}.png"
-        if screenshot(spec_title, r, path, browser):
+        if render_png(spec_title, r, path):
             r.screenshot = path.name
             written.append(path)
     return written

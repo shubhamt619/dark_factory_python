@@ -1,3 +1,5 @@
+import pytest
+
 from factory import verify
 
 SPEC = """# Clear command
@@ -70,10 +72,13 @@ def test_each_scenario_runs_in_its_own_fresh_folder():
     assert all(r.ok for r in verify.run_all(spec))
 
 
-def test_transcript_html_escapes_output():
-    r = verify.ScenarioResult("x", [verify.StepResult("todo add <b>", "<script>", 0, [])])
-    page = verify.transcript_html("spec", r)
-    assert "<script>" not in page and "&lt;script&gt;" in page
+def test_terminal_screenshot_is_drawn_without_a_browser(tmp_path):
+    pytest.importorskip("PIL")
+    [r] = verify.run_all("## Scenarios\n### Add\n$ todo add milk\n> Added #1\n")
+    [shot] = verify.capture_evidence("0001 Spec", [r], tmp_path)
+    assert shot.name == "01-add.png" and r.screenshot == "01-add.png"
+    assert shot.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
 
 
 def test_evidence_markdown_embeds_screenshots(monkeypatch, tmp_path):
@@ -96,3 +101,16 @@ def test_escape_codes_in_expectations_are_decoded():
     assert verify.matches(r"\e[32m[x]", out, plain)
     assert verify.matches("[x] 1. Buy milk", out, plain)       # plain text matches colored output
     assert not verify.matches(r"\033[31m[x]", out, plain)      # wrong color does not
+
+
+def test_evidence_never_uses_a_browser_or_captures_the_screen(tmp_path, monkeypatch):
+    pytest.importorskip("PIL")
+    r = verify.ScenarioResult("Colored", [verify.StepResult("todo list", "\x1b[32m[x] 1. milk\x1b[0m", 0, [])])
+
+    def no_processes(*args, **kwargs):
+        raise AssertionError(f"drawing evidence must not start a process: {args}")
+
+    monkeypatch.setattr(verify.subprocess, "run", no_processes)
+    monkeypatch.setattr(verify.subprocess, "Popen", no_processes)
+    [shot] = verify.capture_evidence("0001 Spec", [r], tmp_path)
+    assert shot.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
