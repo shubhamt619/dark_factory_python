@@ -110,3 +110,10 @@ def test_missing_check_tools_stop_the_run_with_the_fix():
     with pytest.raises(RuntimeError) as e:
         agents.check_tools(Config(checks=("python -m no_such_tool check",)))
     assert "no_such_tool" in str(e.value) and sys.executable in str(e.value)
+
+
+def test_guessed_argparse_messages_are_shortened():
+    text = specwriter.validate(HEAD + "## Scenarios\n### Gone\n$ todo clear\n"
+                               "> error: invalid choice: 'clear' (choose from 'add', 'done')\nexit 2\n")
+    assert "\n> invalid choice: 'clear'\nexit 2\n" in text and "choose from" not in text
+    assert "argparse" in agents.SPEC_SYSTEM and "argparse" in specwriter.SYSTEM
