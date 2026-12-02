@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/app.css">
   <link rel="stylesheet" href="/specs.css">
   <link rel="stylesheet" href="/views.css">
+  <link rel="stylesheet" href="/issues.css">
 </head>
 <body>
   <header class="topbar">
@@ -19,6 +20,7 @@
     <div class="repo"><span id="repo">—</span><span class="chip mono" id="base-branch">main</span></div>
     <nav class="view-tabs" id="view-tabs" aria-label="Views">
       <button type="button" data-view="pipeline" class="active">Pipeline</button>
+      <button type="button" data-view="input">Needs input<span class="tab-count" id="input-count" hidden></span></button>
       <button type="button" data-view="insights">Insights</button>
       <button type="button" data-view="settings">Settings</button>
     </nav>
@@ -35,6 +37,7 @@
     </button>
   </header>
 
+  <div class="issue-bar" id="issue-bar" role="status" hidden></div>
   <div class="layout">
     <aside class="sidebar">
       <section class="side-section runs">
@@ -82,6 +85,7 @@
     </main>
 
     <aside class="inspector" id="inspector"></aside>
+    <section class="view" id="view-input" hidden></section>
     <section class="view" id="view-insights" hidden></section>
     <section class="view" id="view-settings" hidden></section>
   </div>
@@ -91,6 +95,7 @@
   <div class="toasts" id="toasts"></div>
   <script src="/app.js"></script>
   <script src="/specs.js"></script>
+  <script src="/issues.js"></script>
   <script src="/views.js"></script>
 </body>
 </html>

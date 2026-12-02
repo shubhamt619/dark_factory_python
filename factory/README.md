@@ -141,3 +141,23 @@ Scenario evidence is drawn with Pillow from the captured output (colors included
 launched, no browser, Terminal or screen capture is used, and scenarios run with a minimal
 environment (no tokens or keys, `HOME` is a temp folder). Install Pillow with
 `pip install pillow pyte` (pyte lays the output out like a terminal); without it, scenarios still run and the PR simply has no images.
+
+### GitHub issues
+
+While the dashboard runs, it checks the repository's open issues every `issue_poll` seconds
+(default 120, 0 = off) through GitHub's public API, without a login. So the repository must be
+public. Only issues by `issue_authors` are read (`shubhamt619` in `config.toml`; an empty list means the repository owner).
+
+1. An intent agent reads each new issue against the specs and the code.
+2. Understood: a bar asks "Should the factory work on issue #N?". **Yes** writes a spec, lets the
+   model check its scenarios against the current app once, and queues the run. **No** dismisses it.
+3. Not clear: the **Needs input** tab shows the questions. Your answer is read with the issue.
+
+Nothing is written or run before a Yes. Issue text is treated as untrusted data. The spec carries
+`Issue: #N`, and the PR says `Closes #N`, so merging it closes the issue. The agent waits while the
+factory is paused or running.
+
+At each step the factory comments on the issue: picked up, needs input, waiting for a go-ahead,
+approved, queued, work started, pull request open, merged, failed, canceled or dismissed. The texts
+are fixed; model output and local errors are never posted. Comments are posted by `gh`, as the
+account it is signed in with. Set `issue_comments = false` to turn them off.

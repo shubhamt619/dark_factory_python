@@ -9,6 +9,7 @@ import argparse
 import json
 import mimetypes
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -20,7 +21,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from factory import events, git_ops, jobs, specs
+from factory import events, git_ops, issues, jobs, specs
 from factory.config import REPO_ROOT, load_config, paused
 from factory.ui import settings as ui_settings
 
@@ -39,6 +40,17 @@ def get_jobs() -> jobs.Jobs:
     if _jobs is None:
         _jobs = jobs.Jobs(demo=os.environ.get("FACTORY_UI_DEMO") == "1")
     return _jobs
+
+_issues: issues.Issues | None = None
+
+
+def get_issues() -> issues.Issues:
+    """GitHub issues as requests. The watcher itself is only started by main()."""
+    global _issues
+    if _issues is None:
+        _issues = issues.Issues(get_jobs())
+    return _issues
+
 
 def read_events(path: Path) -> list[dict]:
     out = []
@@ -162,6 +174,7 @@ def state() -> dict:
                    "file": s.path.name} for s in specs.all_specs()],
         "runs": list_runs(),
         "queue": get_jobs().snapshot(),
+        "issues": get_issues().snapshot(),
     }
 
 
@@ -297,6 +310,14 @@ class Handler(BaseHTTPRequestHandler):
                 item = get_jobs().enqueue(str(body.get("action", "")), body.get("file") or None,
                                           str(body.get("text", "")), bool(body.get("run")))
                 return self._json(202, item)
+            if self.path == "/api/issues/check":
+                get_issues().check_now()
+                return self._json(202, {"checking": True})
+            m = re.fullmatch(r"/api/issues/(\d{1,9})/(approve|dismiss|retry|answer)", self.path)
+            if m:
+                act = getattr(get_issues(), m.group(2))
+                args = [str(body.get("text", ""))] if m.group(2) == "answer" else []
+                return self._json(200, act(int(m.group(1)), *args))
             if self.path.startswith("/api/queue/") and self.path.endswith("/cancel"):
                 ok = get_jobs().cancel(self.path.split("/")[3])
                 return self._json(200 if ok else 409, {"canceled": ok})
@@ -322,6 +343,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     httpd = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}"
+    get_issues().start()
     print(f"Factory UI on {url}  (Ctrl-C to stop)", flush=True)
     if args.open:
         webbrowser.open(url)

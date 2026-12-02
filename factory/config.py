@@ -76,6 +76,13 @@ class Config:
     # Files the implementer may write (path prefixes).
     writable_paths: tuple = ("todo/", "tests/")
     kill_file: str = ".factory-paused"
+    # The dashboard checks GitHub for new issues this often (seconds, 0 = off). Anonymous
+    # requests are limited to 60 an hour, so keep it at 60 or more.
+    issue_poll: int = 120
+    # Whose issues the factory reads. Empty = only the repository owner's.
+    issue_authors: tuple = ()
+    # Post a comment on the issue at each step (picked up, started, pull request open, ...).
+    issue_comments: bool = True
 
     @property
     def api_key(self) -> str | None:

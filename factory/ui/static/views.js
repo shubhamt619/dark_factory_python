@@ -28,6 +28,7 @@
     const pipeline = view === "pipeline";
     document.querySelector(".stage").hidden = !pipeline;
     el("inspector").hidden = !pipeline;
+    el("view-input").hidden = view !== "input";
     el("view-insights").hidden = view !== "insights";
     el("view-settings").hidden = view !== "settings";
     if (push) history.replaceState(null, "", view === "pipeline" ? location.pathname + location.search : `#${view}`);
@@ -261,7 +262,8 @@
 
   /* ---------------------------------------------------------------- boot */
 
+  window.setFactoryView = setView;
   document.querySelectorAll("#view-tabs button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
   const initial = location.hash.slice(1);
-  if (["insights", "settings"].includes(initial)) setView(initial, false);
+  if (["input", "insights", "settings"].includes(initial)) setView(initial, false);
 })();
