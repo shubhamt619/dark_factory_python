@@ -45,6 +45,7 @@ class LLM:
         self.model = cfg.model
         self.role_models = {"spec": cfg.spec_model, "implementer": cfg.implementer_model,
                             "reviewer": cfg.reviewer_model}
+        self.truncated = False   # the last reply hit max_output_tokens
 
     def _request(self, method: str, path: str, body: dict | None = None) -> dict:
         headers = {"Content-Type": "application/json"}
@@ -104,11 +105,13 @@ class LLM:
         if not thinking:
             # Qwen3-style templates (oMLX, vLLM, mlx-lm): skip the hidden reasoning phase.
             body["chat_template_kwargs"] = {"enable_thinking": False}
+        self.truncated = False
         if self.cfg.stream:
             text, usage = self._stream(body, label)
         else:
             resp = self._request("POST", "/chat/completions", body)
             text = resp["choices"][0]["message"].get("content") or ""
+            self.truncated = resp["choices"][0].get("finish_reason") == "length"
             usage = resp.get("usage") or {}
         tokens = usage.get("total_tokens") or (len(system) + len(user) + len(text)) // 4
         self.budget.record(tokens)
@@ -143,6 +146,7 @@ class LLM:
                     event = json.loads(data)
                     usage = event.get("usage") or usage
                     for choice in event.get("choices") or []:
+                        self.truncated |= choice.get("finish_reason") == "length"
                         delta = choice.get("delta") or {}
                         if delta.get("content"):
                             parts.append(delta["content"])

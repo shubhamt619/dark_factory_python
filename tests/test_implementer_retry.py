@@ -68,3 +68,43 @@ def test_other_specs_cannot_delete_tests(tmp_path, monkeypatch):
     old.write_text("def test_red():\n    pass\n")
     assert agents.implementer(FakeLLM(REPLY), cfg, spec).ok
     assert old.exists()
+
+
+def test_a_file_cut_off_by_the_output_limit_is_not_written(tmp_path, monkeypatch):
+    spec, cfg = setup(tmp_path, monkeypatch)
+    cfg.checks = ("python -c 'import sys; sys.exit(open(\"todo/core.py\").read() != \"X = 3\\n\")'",)
+    cut = "=== FILE: todo/core.py\nX = 2\n=== END FILE\n=== FILE: tests/test_a.py\ndef test"
+    llm = FakeLLM(cut, "=== FILE: todo/core.py\nX = 3\n")
+    chat = llm.chat
+
+    def chat_and_flag(*args, **kw):
+        reply = chat(*args, **kw)
+        llm.truncated = reply == cut
+        return reply
+
+    llm.chat = chat_and_flag
+    result = agents.implementer(llm, cfg, spec)
+    assert result.ok and result.attempts == 2
+    assert not (tmp_path / "tests" / "test_a.py").exists()
+    assert "hit the output limit" in llm.prompts[1]
+    assert "change that test too" in llm.prompts[1]
+
+
+def test_llm_notices_a_reply_cut_off_by_the_output_limit(monkeypatch):
+    import io
+    import json
+
+    from factory.llm import LLM, Budget
+
+    def reply(reason):
+        chunk = {"choices": [{"delta": {"content": "x"}, "finish_reason": reason}]}
+        return io.BytesIO(f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n".encode())
+
+    reasons = ["length", "stop"]
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: reply(reasons.pop(0)))
+    monkeypatch.setattr("factory.llm.paused", lambda cfg: False)
+    llm = LLM(Config(stream=True), Budget(5, 1000))
+    llm.chat("s", "u")
+    assert llm.truncated
+    llm.chat("s", "u")
+    assert not llm.truncated

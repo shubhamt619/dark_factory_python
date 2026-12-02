@@ -242,6 +242,21 @@ def _last_line(text: str) -> str:
     return lines[-1] if lines else "ok"
 
 
+CUT_OFF = ("Your reply hit the output limit and was cut off, so its last, unfinished file was not "
+           "written. Output only the files that still need a change, and keep them short.\n")
+
+
+def complete_part(llm: LLM, reply: str) -> str:
+    """The reply without a file that the output limit cut off half-way. (A missing END marker is
+    fine when the model finished by itself; see parse_file_blocks.)"""
+    if not getattr(llm, "truncated", False):
+        return reply
+    starts = list(FILE_START_RE.finditer(reply))
+    if starts and not END_RE.search(reply, starts[-1].end()):
+        return reply[:starts[-1].start()]
+    return reply
+
+
 def apply_files(reply: str, cfg: Config) -> list[str]:
     written = []
     for rel, content in parse_file_blocks(reply):
@@ -311,6 +326,8 @@ def implementer(
         meta = {"attempt": attempt, "max_attempts": cfg.max_attempts, "round": review_round}
         events.stage("implement", "running", **meta, feedback=feedback[-3000:])
         reply = llm.chat(system, prompt, label="implementer", role="implementer")
+        cut_off = CUT_OFF if getattr(llm, "truncated", False) else ""
+        reply = complete_part(llm, reply)
         deleted = []
         if rejects:
             reply, deleted = apply_deletes(reply)
@@ -318,7 +335,7 @@ def implementer(
         touched.update(files)
         if not files:
             said = " ".join(reply.split())[:300]
-            feedback = _with(asked_for, (
+            feedback = _with(asked_for, cut_off + (
                 f"Your last reply contained no file blocks, so nothing was written (it said: {said!r}). "
                 "Start every file with a line `=== FILE: path/to/file.py`, then the full file content, "
                 "then a line `=== END FILE`. Reply with ONLY the complete changed files, even if you "
@@ -338,9 +355,11 @@ def implementer(
             if ok:
                 return ImplResult(True, attempt, sorted(touched), output)
             output = scenario_feedback
-            feedback = _with(asked_for, scenario_feedback)
+            feedback = _with(asked_for, cut_off + scenario_feedback)
             continue
-        feedback = _with(asked_for, f"pytest output:\n{output}")
+        feedback = _with(asked_for, cut_off + (
+            "If an existing test fails because the spec changes what it expects, change that test "
+            f"too.\npytest output:\n{output}"))
     return ImplResult(False, cfg.max_attempts, sorted(touched), output)
 
 
@@ -487,7 +506,8 @@ def resolve_conflicts(llm: LLM, cfg: Config, files: list[str], context: str = ""
         prompt = (context + "\n\n" if context else "") + "Conflicted files:\n\n" + "\n\n".join(parts)
         if problem:
             prompt += f"\n\nYour previous reply was rejected: {problem}"
-        reply = llm.chat(RESOLVE_SYSTEM, prompt, label="conflict resolver", role="implementer")
+        reply = complete_part(llm, llm.chat(RESOLVE_SYSTEM, prompt, label="conflict resolver",
+                                            role="implementer"))
         written = apply_files(reply, cfg)
         missing = [f for f in files if f not in written]
         marked = [f for f in written if has_conflict_markers((REPO_ROOT / f).read_text())]
