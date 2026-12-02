@@ -223,6 +223,41 @@ def colored_chars(line: str, default: str) -> list[tuple[str, str]]:
     return out + [(c, colour) for c in line[pos:]]
 
 
+PYTE_FG = {"black": 30, "red": 31, "green": 32, "brown": 33, "blue": 34, "magenta": 35,
+           "cyan": 36, "white": 37, "brightblack": 90, "brightred": 91, "brightgreen": 92,
+           "brightbrown": 93, "brightblue": 94, "brightmagenta": 95, "brightcyan": 96,
+           "brightwhite": 97}
+
+
+def terminal_rows(output: str, default: str, cols: int) -> list[list[tuple[str, str]]]:
+    """Lay the output out as a terminal would (wrapping, carriage returns, colors) using the
+    `pyte` emulator, which only parses text; it starts no terminal. Falls back to a simple
+    color-code reader when pyte is not installed."""
+    try:
+        import pyte
+    except ImportError:
+        lines = output.splitlines()
+        return [r for line in lines for r in _wrap(colored_chars(line, default), cols)]
+    height = sum(max(1, -(-len(strip_ansi(ln)) // cols)) for ln in output.splitlines()) + 2
+    screen = pyte.Screen(cols, height)
+    pyte.Stream(screen).feed(output.replace("\r\n", "\n").replace("\n", "\r\n"))
+    rows = []
+    for y in range(height):
+        row = []
+        for x in range(cols):
+            cell = screen.buffer[y][x]
+            fg = ANSI_FG.get(PYTE_FG.get(cell.fg, 0), default)
+            if len(cell.fg) == 6 and cell.fg not in PYTE_FG:
+                fg = "#" + cell.fg
+            row.append((cell.data, fg))
+        while row and row[-1][0] == " ":
+            row.pop()
+        rows.append(row)
+    while rows and not rows[-1]:
+        rows.pop()
+    return rows
+
+
 def _font(size: int):
     from PIL import ImageFont
 
@@ -249,8 +284,8 @@ def render_png(spec_title: str, result: ScenarioResult, out: Path) -> bool:
     rows: list[tuple[list[tuple[str, str]], str]] = []   # (coloured chars, right-hand note)
     for s in result.steps:
         rows.append((colored_chars(s.command, COLORS["text"]), f"exit {s.exit}"))
-        for line in (s.output.splitlines() if s.output else []):
-            rows += [(r, "") for r in _wrap(colored_chars(line, COLORS["out"]), cols)]
+        if s.output:
+            rows += [(r, "") for r in terminal_rows(s.output, COLORS["out"], cols)]
         rows += [(colored_chars("✗ " + p, COLORS["bad"]), "") for p in s.problems]
         rows.append(([], ""))
     rows = rows[:-1] if rows and not rows[-1][0] else rows

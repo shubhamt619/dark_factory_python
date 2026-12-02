@@ -138,4 +138,4 @@ queued runs, and `FACTORY_UI_DEMO=1` fakes drafting and runs for trying the dial
 Scenario evidence is drawn with Pillow from the captured output (colors included). Nothing is
 launched, no browser, Terminal or screen capture is used, and scenarios run with a minimal
 environment (no tokens or keys, `HOME` is a temp folder). Install Pillow with
-`pip install pillow`; without it, scenarios still run and the PR simply has no images.
+`pip install pillow pyte` (pyte lays the output out like a terminal); without it, scenarios still run and the PR simply has no images.
