@@ -41,6 +41,7 @@ If your model server needs an API key, put it in `.env` (see `factory/README.md`
 - **Run once** runs one iteration: it picks the next spec with `Status: todo` and takes it through to a PR, and merges it when the reviewer approves and CI is green. It is the same as `python -m factory.run --once`. If the run cannot start (for example the working tree has uncommitted changes), you get a red message that says why.
 - **Pause / Resume** is the kill switch. While paused, no new run starts and a running one stops before its next model call. It creates or removes the `.factory-paused` file in the repo root.
 - **New spec** turns a plain-English request into a spec (see below).
+- **GitHub issues.** A bar asks before the factory works on an issue it understood; the **Needs input** tab has the ones that are unclear. Only allowed authors' issues are read (see `factory/README.md`).
 - **Deep links.** `?run=<run id>&node=review` opens a specific run and step, so you can share a view. Run files are in `.factory/runs/`.
 
 ### New spec: describe a change, let the factory build it

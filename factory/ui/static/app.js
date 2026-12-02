@@ -663,6 +663,7 @@ function render() {
   renderInspector(model, summary);
   renderLog(model);
   $("empty").hidden = S.state.runs.length > 0;
+  if (typeof renderIssues === "function") renderIssues();
 }
 
 async function api(path, body) {

@@ -1,0 +1,31 @@
+/* GitHub issues: confirm bar and Needs input tab */
+
+body { display: flex; flex-direction: column; height: 100vh; }
+.topbar { flex: none; }
+.layout { flex: 1; height: auto; min-height: 0; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.stage { min-height: 0; overflow: hidden; }
+
+.issue-bar {
+  flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+  background: var(--accent-soft); border-bottom: 1px solid rgba(91, 141, 239, 0.4);
+}
+.ib-text { flex: 1; min-width: 0; }
+.ib-title { font-weight: 500; }
+.ib-name { color: var(--muted); font-weight: 400; }
+.ib-sub { margin-top: 3px; overflow-wrap: anywhere; }
+.ib-note { margin-top: 3px; color: var(--warn); }
+.issue-bar .btn { flex: none; }
+
+.tab-count {
+  display: inline-block; min-width: 16px; margin-left: 6px; padding: 0 4px; border-radius: 8px;
+  background: var(--warn); color: var(--bg); font-size: 11px; line-height: 16px; text-align: center;
+}
+.issue-check { margin-left: auto; }
+.issue-card { max-width: 860px; margin-bottom: 14px; }
+.issue-q { margin: 8px 0 12px; padding-left: 18px; }
+.issue-q li { margin-bottom: 4px; }
+.issue-card textarea {
+  width: 100%; resize: vertical; padding: 9px 11px; border-radius: 6px; font: inherit;
+  background: var(--raised); color: var(--text); border: 1px solid var(--border-strong);
+}
+.issue-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }

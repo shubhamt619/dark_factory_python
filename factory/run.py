@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 
-from factory import agents, events, git_ops, sync, verify
+from factory import agents, events, git_ops, issues, sync, verify
 from factory.config import REPO_ROOT, load_config, paused
 from factory.git_ops import git
 from factory.llm import LLM, Budget, FactoryStop
@@ -332,6 +332,9 @@ def run_once(push: bool = True, spec_file: str | None = None) -> int:
         git("push", "-u", "origin", branch)
         body = (f"Implements `{spec.path.name}`.\n\nFiles: {', '.join(result.files)}\n\n"
                 f"Tests passed after {result.attempts} attempt(s). Budget used: {budget}.")
+        issue = issues.issue_of(spec.text)
+        if issue:
+            body += f"\n\nCloses #{issue}"
         if evidence:
             body += "\n\n" + evidence_markdown(evidence)
         if git_ops.has_gh():
