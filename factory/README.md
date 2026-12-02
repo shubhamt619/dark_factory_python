@@ -12,7 +12,9 @@ python -m factory.run --once --no-push   # same, but keep the branch local
 ## One iteration
 
 1. **Spec agent**: picks the lowest-numbered `specs/NNNN-*.md` with `Status: todo`. If none
-   is left, it asks the model to draft a small new spec.
+   is left, it asks the model to draft a small new spec. A spec whose scenarios use items they
+   never added (every scenario starts empty, ids from #1) stops the run here. The run also stops
+   before any model call when ruff or pytest does not start.
 2. **Implementer**: on branch `factory/NNNN-slug`, the model returns whole files
    (`=== FILE: path` ... `=== END FILE`). Only `.py` files under `todo/` and `tests/` are
    written. Then the quality gate runs (`checks` in config.toml: `ruff check --fix`, then
