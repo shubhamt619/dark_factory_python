@@ -1,5 +1,5 @@
 # Colored text output
-Status: done
+Status: rejected
 
 ## Goal
 Display todo items with ANSI color codes to distinguish status and priority, replacing plain text output.
