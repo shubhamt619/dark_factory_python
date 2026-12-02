@@ -2,6 +2,29 @@ import argparse
 
 from todo.core import TodoList
 
+# ANSI color codes
+GREEN = "\033[32m"
+RED = "\033[31m"
+RESET = "\033[0m"
+
+
+def _colorize_item(item):
+    """Format a todo item with appropriate ANSI colors.
+
+    - Green for completed items ([x])
+    - Red for high-priority items (priority=True)
+    - Default (no color) for pending, non-priority items
+    """
+    mark = "x" if item["done"] else " "
+    text = f"[{mark}] {item['id']}. {item['text']}"
+
+    if item.get("priority", False):
+        return f"{RED}{text}{RESET}"
+    elif item["done"]:
+        return f"{GREEN}{text}{RESET}"
+    else:
+        return text
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="todo")
@@ -67,8 +90,7 @@ def main(argv=None):
             print("No matches")
             return 1
         for item in matches:
-            mark = "x" if item["done"] else " "
-            print(f"[{mark}] {item['id']}. {item['text']}")
+            print(_colorize_item(item))
         return 0
     elif args.cmd == "update":
         try:
@@ -116,8 +138,7 @@ def main(argv=None):
         elif getattr(args, 'sort', None) == "status":
             items = sorted(items, key=lambda i: (i.get("status") != "Completed", i["id"]))
         for item in items:
-            mark = "x" if item["done"] else " "
-            print(f"[{mark}] {item['id']}. {item['text']}")
+            print(_colorize_item(item))
     return 0
 
 
