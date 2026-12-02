@@ -1,4 +1,4 @@
-"""Keep out the automation that endpoint security (SentinelOne) treats like an infostealer.
+"""Keep out the automation that endpoint security treats like an infostealer.
 See docs/endpoint-security.md."""
 import re
 from pathlib import Path
