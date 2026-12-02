@@ -45,3 +45,26 @@ def test_failing_checks_keep_the_review_feedback_too(tmp_path, monkeypatch):
     result = agents.implementer(llm, cfg, spec, feedback=REVIEW, review_round=1)
     assert not result.ok
     assert "Add a test for the empty list." in llm.prompts[1] and "pytest output" in llm.prompts[1]
+
+
+REMOVAL = "# A\nStatus: todo\nRejects: 0012-colors.md\n"
+REPLY = ("=== FILE: todo/core.py\nX = 2\n=== END FILE\n=== DELETE: tests/test_colors.py\n"
+         "=== DELETE: todo/core.py\n=== DELETE: tests/../todo/core.py\n")
+
+
+def test_a_removal_spec_can_delete_the_removed_features_tests(tmp_path, monkeypatch):
+    spec, cfg = setup(tmp_path, monkeypatch)
+    old = tmp_path / "tests" / "test_colors.py"
+    old.write_text("def test_red():\n    assert False\n")
+    spec.text = REMOVAL
+    result = agents.implementer(FakeLLM(REPLY), cfg, spec)
+    assert result.ok and not old.exists() and "tests/test_colors.py" in result.files
+    assert (tmp_path / "todo" / "core.py").read_text() == "X = 2\n"   # only test files can go
+
+
+def test_other_specs_cannot_delete_tests(tmp_path, monkeypatch):
+    spec, cfg = setup(tmp_path, monkeypatch)
+    old = tmp_path / "tests" / "test_colors.py"
+    old.write_text("def test_red():\n    pass\n")
+    assert agents.implementer(FakeLLM(REPLY), cfg, spec).ok
+    assert old.exists()

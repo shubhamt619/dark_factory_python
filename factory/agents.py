@@ -173,8 +173,18 @@ Output every file you change or create, in FULL (not a diff), using exactly this
 === END FILE
 
 Only write files under: {writable}. Do not wrap the blocks in markdown fences.
-Keep existing behaviour and existing tests working. Write nothing else besides the file blocks
-and at most two lines of explanation before them."""
+Keep existing behaviour and existing tests working, except where the spec itself changes or
+removes that behaviour: then change the old tests too, so none still expects what is gone.
+Write nothing else besides the file blocks and at most two lines of explanation before them."""
+
+IMPL_REMOVAL = """
+
+This spec undoes an earlier one ({rejects}), so that feature's own tests must go. To delete a test
+file that only tests the removed feature, write this line on its own, outside any file block:
+
+=== DELETE: tests/test_name.py"""
+
+DELETE_RE = re.compile(r"^=== DELETE: (\S+)[ \t]*$\n?", re.MULTILINE)
 
 
 @dataclass
@@ -248,6 +258,21 @@ def apply_files(reply: str, cfg: Config) -> list[str]:
     return written
 
 
+def apply_deletes(reply: str) -> tuple[str, list[str]]:
+    """Delete the test files named in `=== DELETE:` lines. Only `tests/test_*.py` can go, and only
+    for specs that undo another one (the caller checks). Returns the reply without those lines."""
+    deleted = []
+    for rel in DELETE_RE.findall(reply):
+        rel = rel.removeprefix("./")
+        target = REPO_ROOT / rel
+        if not re.fullmatch(r"tests/test_\w+\.py", rel) or not target.is_file():
+            print(f"  ! did not delete: {rel}")
+            continue
+        target.unlink()
+        deleted.append(rel)
+    return DELETE_RE.sub("", reply), deleted
+
+
 def _with(original: str, latest: str) -> str:
     return f"{original}\n\nThen your next attempt failed:\n{latest}" if original else latest
 
@@ -271,6 +296,9 @@ def implementer(
 ) -> ImplResult:
     """Write code + tests until pytest passes. `feedback` seeds the first attempt (e.g. a review)."""
     system = IMPL_SYSTEM.format(writable=", ".join(cfg.writable_paths))
+    rejects = specs.REJECTS_RE.findall(spec.text)
+    if rejects:
+        system += IMPL_REMOVAL.format(rejects=", ".join(rejects))
     touched: set[str] = set()
     output = ""
     asked_for = feedback   # e.g. the review comments: kept for every retry, not replaced
@@ -283,7 +311,10 @@ def implementer(
         meta = {"attempt": attempt, "max_attempts": cfg.max_attempts, "round": review_round}
         events.stage("implement", "running", **meta, feedback=feedback[-3000:])
         reply = llm.chat(system, prompt, label="implementer", role="implementer")
-        files = apply_files(reply, cfg)
+        deleted = []
+        if rejects:
+            reply, deleted = apply_deletes(reply)
+        files = apply_files(reply, cfg) + deleted
         touched.update(files)
         if not files:
             said = " ".join(reply.split())[:300]
