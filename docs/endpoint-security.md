@@ -1,10 +1,9 @@
 # Endpoint security guardrails (read before adding automation)
 
-On 2 Dec 2026 SentinelOne's Behavioral AI blocked Claude, Homebrew and Node on the maintainer's
-managed Mac. No single action was the problem. The *combination* looks like an infostealer:
+Managed-endpoint security (behavioral AI/EDR) can block developer tools on a managed machine. No
+single action is the problem. The *combination* looks like an infostealer:
 automated screenshots, process and system scanning, reads of credential folders (Keychain, SSH
-keys), AppleScript/shell UI automation, and HTTPS uploads. A permanent exclusion is not
-available for those behaviours, so we avoid them instead.
+keys), AppleScript/shell UI automation, and HTTPS uploads. Exclusions are not available for those behaviours, so we avoid them instead.
 
 ## Never do this (agents and humans)
 - No screenshots or screen capture of the real desktop or a real Terminal window
