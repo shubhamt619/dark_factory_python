@@ -269,3 +269,78 @@ def test_demo_mode_never_starts_the_watcher(box):
 def test_the_shipped_config_only_reads_the_owners_issues():
     import tomllib
     assert tomllib.loads(config.CONFIG_FILE.read_text())["issue_authors"] == ["shubhamt619"]
+
+
+@pytest.fixture
+def posted(box, monkeypatch):
+    out = []
+    monkeypatch.setattr(issues, "post_comment", lambda slug, n, text: out.append((slug, n, text)))
+    return out
+
+
+def test_each_step_is_commented_once(box, posted):
+    FakeLLM.replies = [CLEAR]
+    box.poll(box.cfg)
+    box.announce(box.cfg)
+    box.announce(box.cfg)
+    assert [(s, n) for s, n, _ in posted] == [("owner/repo", 7)] and "being processed" in posted[0][2]
+    box.read_next(box.cfg)
+    box.announce(box.cfg)
+    assert "go-ahead" in posted[1][2]
+    q = {"id": "q", "file": "0012-x.md", "state": "running", "outcome": None}
+    box._items[7].update(state="queued", queue_id="q", note="0012-x.md")
+    box.jobs.snapshot = lambda: [q]
+    box.announce(box.cfg)
+    assert "work has started" in posted[2][2]
+    q.update(state="done", outcome="pr_open", pr="https://github.com/owner/repo/pull/9")
+    box.announce(box.cfg)
+    assert "pull/9" in posted[3][2] and len(posted) == 4
+    box.announce(box.cfg)
+    assert len(posted) == 4
+
+
+def test_comments_never_carry_model_issue_or_error_text(box, posted):
+    box.found = [gh(title="SECRET title", body="SECRET body @someone")]
+    box.poll(box.cfg)
+    box.announce(box.cfg)
+    box._items[7].update(state="error", note="SECRET path /Users/x", summary="SECRET", questions=["SECRET"])
+    box.announce(box.cfg)
+    box._items[7].update(state="confirm")
+    box.announce(box.cfg)
+    assert len(posted) == 3 and "SECRET" not in str(posted) and "@" not in str(posted)
+
+
+def test_comments_can_be_turned_off_and_strangers_get_none(box, posted):
+    box.found = [gh(1, "stranger")]
+    box.poll(box.cfg)
+    box.announce(box.cfg)
+    box.found = [gh()]
+    box.poll(box.cfg)
+    box.announce(config.Config(issue_comments=False))
+    assert posted == []
+
+
+def test_a_failed_comment_is_retried_a_few_times_then_dropped(box, monkeypatch):
+    calls, now = [], [1000.0]
+
+    def boom(*a):
+        calls.append(a)
+        raise OSError("gh is not signed in")
+
+    monkeypatch.setattr(issues, "post_comment", boom)
+    monkeypatch.setattr(issues.time, "time", lambda: now[0])
+    box.poll(box.cfg)
+    box.announce(box.cfg)
+    box.announce(box.cfg)                 # too soon
+    assert len(calls) == 1 and "not signed in" in box.snapshot()["error"]
+    for _ in range(5):
+        now[0] += 61
+        box.announce(box.cfg)
+    assert len(calls) == issues.COMMENT_TRIES
+
+
+def test_an_old_dismissed_issue_is_not_announced(box, posted):
+    box.poll(box.cfg)
+    box._items[7]["state"] = "dismissed"
+    box.announce(box.cfg)
+    assert posted == []

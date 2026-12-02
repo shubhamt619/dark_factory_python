@@ -10,6 +10,9 @@ allowed author, an intent agent works out what is being asked:
 
 Issue text is untrusted. It is only ever data in a prompt, only allowed authors are read, and
 nothing is written or run before someone says Yes on the dashboard.
+
+Each step is also posted as a comment on the issue (`issue_comments`). Comments are the fixed texts
+below: no model output, issue text or local error ever goes to GitHub.
 """
 from __future__ import annotations
 
@@ -29,6 +32,25 @@ API = "https://api.github.com/repos/{slug}/issues?state=open&sort=created&direct
 PAGE = 50
 MAX_TEXT = 6000
 OPEN_STATES = ("new", "reading", "confirm", "needs_input", "error")
+PREFIX = "Automated update from the factory: "
+COMMENTS = {
+    "seen": "this issue was picked up and is being processed.",
+    "needs_input": "more detail is needed before work can start. The questions are on the factory dashboard.",
+    "error": "the issue could not be read. It can be retried from the dashboard.",
+    "confirm": "the issue was read and is waiting for the owner's go-ahead.",
+    "draft_failed": "the spec could not be written. Waiting for the owner.",
+    "drafting": "approved. A spec is being written.",
+    "queued": "the spec `{file}` is written and waiting in the queue.",
+    "running": "work has started on the spec `{file}`.",
+    "pr_open": "the work is done and a pull request is open: {pr}",
+    "merged": "the work is merged: {pr}",
+    "failed": "the run did not finish successfully. Details are on the dashboard.",
+    "done": "the run finished without opening a pull request.",
+    "canceled": "the queued run was canceled.",
+    "dismissed": "the owner decided not to work on this issue.",
+}
+ENDED = ("dismissed", "merged", "failed", "done", "canceled", "pr_open")
+COMMENT_TRIES = 3
 KINDS = ("add", "change", "fix", "remove")
 ISSUE_LINE_RE = re.compile(r"^Issue: #(\d+)[ \t]*$", re.MULTILINE)
 
@@ -183,6 +205,28 @@ def fetch_open(slug: str) -> list[dict]:
             for i in data if "pull_request" not in i]
 
 
+def post_comment(slug: str, number: int, text: str):
+    proc = git_ops.run("gh", "issue", "comment", str(number), "--repo", slug, "--body", text, check=False)
+    if proc.returncode:
+        raise OSError((proc.stderr or "gh failed").strip()[:150])
+
+
+def stage_of(item: dict, q: dict | None) -> str | None:
+    """Where an issue stands, as a key of COMMENTS. None = nothing to say."""
+    state = item["state"]
+    if state in ("new", "reading"):
+        return "seen"
+    if state == "confirm" and item["note"]:
+        return "draft_failed"
+    if state != "queued":
+        return state if state in COMMENTS else None
+    if q is None:
+        return None
+    if q["outcome"] in ("merged", "pr_open"):
+        return q["outcome"]
+    return q["state"] if q["state"] in COMMENTS else None
+
+
 class Issues:
     def __init__(self, jobs, fetch=fetch_open):
         self.jobs, self._fetch = jobs, fetch
@@ -192,6 +236,7 @@ class Issues:
         self._thread: threading.Thread | None = None
         self.checked: float | None = None
         self.error = ""
+        self.comment_error = ""
 
     # ------------------------------------------------------------------ loop
     def start(self):
@@ -207,6 +252,7 @@ class Issues:
                 if asked or (cfg.issue_poll > 0 and time.time() - last >= cfg.issue_poll):
                     last = time.time()
                     self.poll(cfg)
+                self.announce(cfg)
                 self.read_next(cfg)
             except Exception as e:  # noqa: BLE001  (shown on the dashboard; the watcher keeps going)
                 self.error = f"Could not check issues: {e}"[:200]
@@ -252,6 +298,39 @@ class Issues:
                     if item["number"] not in numbers and item["state"] in OPEN_STATES:
                         item.update(state="closed", note="Closed on GitHub")
             self._save()
+
+    def announce(self, cfg):
+        """Comment on each issue that reached a new step. Each step is posted once."""
+        if not cfg.issue_comments:
+            return
+        queue = {q["id"]: q for q in self.jobs.snapshot()}
+        now, todo = time.time(), []
+        with self._lock:
+            for item in self._items.values():
+                q = queue.get(item["queue_id"])
+                stage, told = stage_of(item, q), item.get("told")
+                if stage is None or stage == told or (not told and stage in ENDED):
+                    continue
+                failed_stage, tries, after = item.get("tell") or (None, 0, 0)
+                if failed_stage == stage and (tries >= COMMENT_TRIES or now < after):
+                    continue
+                text = COMMENTS[stage].format(file=(q or {}).get("file"), pr=(q or {}).get("pr") or "see the pull request list")
+                todo.append((item, stage, text, tries if failed_stage == stage else 0))
+        if not todo:
+            return
+        slug = git_ops.repo_slug()
+        for item, stage, text, tries in todo:
+            try:
+                if not slug:
+                    raise OSError("the git remote is not a GitHub repository")
+                post_comment(slug, item["number"], PREFIX + text)
+                change, self.comment_error = {"told": stage, "tell": None}, ""
+            except OSError as e:
+                change = {"tell": [stage, tries + 1, now + 60]}
+                self.comment_error = f"Could not comment on issue #{item['number']}: {e}"[:200]
+            with self._lock:
+                item.update(change)
+                self._save()
 
     # ------------------------------------------------------------------ intent
     def read_next(self, cfg):
@@ -353,7 +432,8 @@ class Issues:
             q = queue.get(i["queue_id"])
             if q:
                 i["run"] = {k: q[k] for k in ("state", "outcome", "note", "run_id")}
-        return {"items": items[:40], "checked": self.checked, "error": self.error}
+        return {"items": items[:40], "checked": self.checked,
+                "error": " ".join(e for e in (self.error, self.comment_error) if e)}
 
     def _load(self) -> dict[int, dict]:
         try:

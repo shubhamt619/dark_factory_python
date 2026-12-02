@@ -204,7 +204,8 @@ class Jobs:
     def _finish(self, item: dict, state: str, note: str, run: dict | None, outcome: str | None = None):
         with self._lock:
             item.update(state=state, note=note, ended=time.time(),
-                        run_id=run["id"] if run else None, outcome=outcome)
+                        run_id=run["id"] if run else None, outcome=outcome,
+                        pr=run.get("pr") if run else None)
             self._save()
 
     # ------------------------------------------------------------------ persistence

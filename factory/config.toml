@@ -30,5 +30,6 @@ auto_merge = true       # squash-merge when the reviewer approves AND CI is gree
 ci_timeout = 600        # seconds to wait for CI before leaving the PR open
 issue_poll = 120        # seconds between checks for new GitHub issues (dashboard only, 0 = off)
 issue_authors = ["shubhamt619"]  # whose issues the factory reads; empty = only the repository owner's
+issue_comments = true   # comment on the issue at each step (posted by the account gh is signed in with)
 # Quality gate, in order (mirrors CI). Failures go back to the implementer.
 checks = ["python -m ruff check --fix todo tests", "python -m pytest -q"]

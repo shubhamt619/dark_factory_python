@@ -154,3 +154,8 @@ public. Only issues by `issue_authors` are read (`shubhamt619` in `config.toml`;
 Nothing is written or run before a Yes. Issue text is treated as untrusted data. The spec carries
 `Issue: #N`, and the PR says `Closes #N`, so merging it closes the issue. The agent waits while the
 factory is paused or running.
+
+At each step the factory comments on the issue: picked up, needs input, waiting for a go-ahead,
+approved, queued, work started, pull request open, merged, failed, canceled or dismissed. The texts
+are fixed; model output and local errors are never posted. Comments are posted by `gh`, as the
+account it is signed in with. Set `issue_comments = false` to turn them off.

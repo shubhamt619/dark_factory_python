@@ -81,6 +81,8 @@ class Config:
     issue_poll: int = 120
     # Whose issues the factory reads. Empty = only the repository owner's.
     issue_authors: tuple = ()
+    # Post a comment on the issue at each step (picked up, started, pull request open, ...).
+    issue_comments: bool = True
 
     @property
     def api_key(self) -> str | None:
