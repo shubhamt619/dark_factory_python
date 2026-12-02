@@ -120,3 +120,10 @@ def test_pyte_lays_out_carriage_returns_and_colors():
     rows = verify.terminal_rows("loading\rdone!!\n\x1b[32mok\x1b[0m", "#fff", 40)
     assert "".join(c for c, _ in rows[0]).startswith("done!!")
     assert rows[1][0] == ("o", verify.ANSI_FG[32])
+
+
+def test_huge_output_is_clipped_and_says_so(tmp_path):
+    shown, hidden = verify.clip("a\n" * 5000 + "end", 80)
+    assert len(shown.split("\n")) == verify.MAX_ROWS and hidden == 5001 - verify.MAX_ROWS
+    assert verify.clip("x" * 100_000, 80) == ("", 1)   # one enormous line
+    assert verify.clip("one\ntwo", 80) == ("one\ntwo", 0)
