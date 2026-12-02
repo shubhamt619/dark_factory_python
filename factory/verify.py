@@ -229,6 +229,21 @@ PYTE_FG = {"black": 30, "red": 31, "green": 32, "brown": 33, "blue": 34, "magent
            "brightwhite": 97}
 
 
+MAX_ROWS = 400   # per command, so huge output cannot make a giant image
+
+
+def clip(output: str, cols: int) -> tuple[str, int]:
+    """The first lines of `output` that fit in MAX_ROWS, and how many lines were left out."""
+    lines, kept, used = output.split("\n"), [], 0
+    for line in lines:
+        height = max(1, -(-len(strip_ansi(line)) // cols))
+        if used + height > MAX_ROWS:
+            break
+        kept.append(line)
+        used += height
+    return "\n".join(kept), len(lines) - len(kept)
+
+
 def terminal_rows(output: str, default: str, cols: int) -> list[list[tuple[str, str]]]:
     """Lay the output out as a terminal would (wrapping, carriage returns, colors) using the
     `pyte` emulator, which only parses text; it starts no terminal. Falls back to a simple
@@ -285,7 +300,11 @@ def render_png(spec_title: str, result: ScenarioResult, out: Path) -> bool:
     for s in result.steps:
         rows.append((colored_chars(s.command, COLORS["text"]), f"exit {s.exit}"))
         if s.output:
-            rows += [(r, "") for r in terminal_rows(s.output, COLORS["out"], cols)]
+            shown, hidden = clip(s.output, cols)
+            rows += [(r, "") for r in terminal_rows(shown, COLORS["out"], cols)]
+            if hidden:
+                note = f"… {hidden} more line{'s' if hidden != 1 else ''} not shown"
+                rows.append((colored_chars(note, COLORS["dim"]), ""))
         rows += [(colored_chars("✗ " + p, COLORS["bad"]), "") for p in s.problems]
         rows.append(([], ""))
     rows = rows[:-1] if rows and not rows[-1][0] else rows

@@ -22,7 +22,8 @@ keys), AppleScript/shell UI automation, and HTTPS uploads. Exclusions are not av
 - Evidence images are drawn from captured command output: `pyte` lays the text out, Pillow
   draws it (`factory/verify.py`). Nothing is launched and no screen is captured.
 - Scenarios run with a minimal environment (`verify.scenario_env`): no tokens, `HOME` is a temp
-  folder.
+  folder. The checks (ruff, pytest) run with `agents.without_secrets`: no secret-looking variables,
+  but still as the current user, so they are not sandboxed.
 - Run `git`/`gh` normally. If one of them is flagged, ask IT; do not work around the tool.
 - Ask the user before running anything that drives the desktop, even once, even "just a test".
 

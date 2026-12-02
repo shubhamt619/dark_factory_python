@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -160,6 +161,15 @@ class ImplResult:
     test_output: str
 
 
+SECRET_NAME_RE = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|SSH_AUTH_SOCK", re.IGNORECASE)
+
+
+def without_secrets(env) -> dict[str, str]:
+    """The environment for the checks: no secret-looking variables, because a model may have
+    written the tests. (They still run as the current user; this is not a sandbox.)"""
+    return {k: v for k, v in env.items() if not SECRET_NAME_RE.search(k)}
+
+
 def run_tests(cfg: Config) -> tuple[bool, str]:
     """Run each quality check in order (same gate as CI); stop at the first failure."""
     summary = []
@@ -168,7 +178,8 @@ def run_tests(cfg: Config) -> tuple[bool, str]:
         if cmd and cmd[0] in ("python", "python3"):
             cmd[0] = sys.executable
         proc = subprocess.run(
-            cmd, cwd=REPO_ROOT, capture_output=True, text=True, timeout=300, check=False
+            cmd, cwd=REPO_ROOT, capture_output=True, text=True, timeout=300, check=False,
+            env=without_secrets(os.environ),
         )
         if proc.returncode != 0:
             return False, f"$ {command}\n{proc.stdout}{proc.stderr}"[-6000:]
