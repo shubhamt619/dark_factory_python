@@ -68,7 +68,7 @@ $ ls
 
 
 def test_each_scenario_runs_in_its_own_fresh_folder():
-    spec = "## Scenarios\n### One\n$ todo add a\n### Two\n$ todo list\n>! a\n"
+    spec = "## Scenarios\n### One\n$ todo add zebra\n### Two\n$ todo list\n>! zebra\n"
     assert all(r.ok for r in verify.run_all(spec))
 
 

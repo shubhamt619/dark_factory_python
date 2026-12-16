@@ -32,4 +32,4 @@ issue_poll = 120        # seconds between checks for new GitHub issues (dashboar
 issue_authors = ["shubhamt619"]  # whose issues the factory reads; empty = only the repository owner's
 issue_comments = true   # comment on the issue at each step (posted by the account gh is signed in with)
 # Quality gate, in order (mirrors CI). Failures go back to the implementer.
-checks = ["python -m ruff check --fix todo tests", "python -m pytest -q"]
+checks = ["python -m ruff check --fix todo tests", "python -m pytest -q --tb=short"]

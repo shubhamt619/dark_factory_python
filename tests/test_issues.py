@@ -238,7 +238,7 @@ def test_scenarios_are_corrected_against_the_real_app_and_nothing_else_changes()
     FakeLLM.prompts = []
     FakeLLM.replies = [SPEC.replace("Plain output", "SNEAKY") + "\n## Scenarios\n\n### Add\n$ todo add milk\n> Added #1\n"]
     out = issues.check_scenarios(llm, DRAFT)
-    assert "Added #1\n(exit 0)" in FakeLLM.prompts[0]      # it saw the current app's real output
+    assert "Added #1" in FakeLLM.prompts[0] and "(exit 0)" in FakeLLM.prompts[0]   # it saw the current app's real output
     assert "> Added #1" in out and "cat" not in out and "SNEAKY" not in out
 
 

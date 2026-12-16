@@ -42,12 +42,19 @@ that must NOT appear. Keep the existing scenarios when revising a spec, and adju
 the change requires it.
 EVERY scenario starts from an EMPTY list in a fresh folder: nothing carries over from another
 scenario, and item ids restart at #1. Add the items each scenario needs inside that scenario.
+An unknown command or a missing argument makes the app exit 2 with argparse's own message. Expect
+only `> invalid choice` or `> the following arguments are required`, never the rest of that text.
 Write terminal escape codes as `\\033[32m` (they are decoded before matching); text without
 escape codes also matches colored output.
 
 Do not revise a spec with `Status: rejected` unless the user asks for that feature again.
 Keep it to one small feature. Do not write code. Do not contradict existing behaviour unless
 the user asks for that."""
+
+# argparse's wording around this differs ("argument cmd: ...", the list of choices), so a guess at
+# the whole line can never match.
+CHOICE_RE = re.compile(r"^> .*(invalid choice: '[^']*').*$", re.MULTILINE)
+
 
 ACTION_RE = re.compile(r"^\s*ACTION:\s*(new|update)\b[ \t]*(\S+)?", re.IGNORECASE | re.MULTILINE)
 
@@ -77,6 +84,7 @@ def validate(text: str) -> str:
         raise ValueError("Add at least one acceptance criterion as a '- ' bullet.")
     if len(text) > 20_000:
         raise ValueError("The spec is too long (20,000 characters at most).")
+    text = CHOICE_RE.sub(r"> \1", text)
     problems = verify.scenario_problems(text)
     if problems:
         raise ValueError("\n".join(problems))

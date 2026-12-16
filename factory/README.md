@@ -18,7 +18,7 @@ python -m factory.run --once --no-push   # same, but keep the branch local
 2. **Implementer**: on branch `factory/NNNN-slug`, the model returns whole files
    (`=== FILE: path` ... `=== END FILE`). Only `.py` files under `todo/` and `tests/` are
    written. For a spec that undoes another one (`Rejects:`), it can also delete
-   `tests/test_*.py` files with `=== DELETE: path`. Then the quality gate runs (`checks` in config.toml: `ruff check --fix`, then
+   `tests/test_*.py` files with `=== DELETE: path`. A file can only be deleted if it is on the base branch. Then the quality gate runs (`checks` in config.toml: `ruff check --fix`, then
    pytest, the same as CI). On failure the output goes back to the model, up to
    `max_attempts` times. If every attempt fails, the branch is discarded.
 3. On green tests the spec is set to `Status: done` and the change is committed and pushed.

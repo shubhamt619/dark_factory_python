@@ -52,7 +52,7 @@ class Config:
     api_key_env: str = "OMLX_API_KEY"
     temperature: float = 0.2
     request_timeout: int = 600
-    max_output_tokens: int = 8192
+    max_output_tokens: int = 16384
     # Stream replies and show live progress.
     stream: bool = True
     # False sends chat_template_kwargs.enable_thinking=false (Qwen3-style models on
